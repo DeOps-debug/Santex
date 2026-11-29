@@ -118,6 +118,15 @@ class MainActivity : Activity() {
             if (enabled) NotificationReceiver.schedule(this@MainActivity, hour, minute)
             else NotificationReceiver.cancel(this@MainActivity)
         }
+
+        @JavascriptInterface fun scheduleReminder(id: String, title: String, message: String, atMillis: Long) {
+            if (id.isBlank() || atMillis <= System.currentTimeMillis()) return
+            NotificationReceiver.scheduleOneTime(this@MainActivity, id.take(80), title.take(80), message.take(240), atMillis)
+        }
+
+        @JavascriptInterface fun cancelReminder(id: String) {
+            if (id.isNotBlank()) NotificationReceiver.cancelOneTime(this@MainActivity, id.take(80))
+        }
     }
 
     private fun startRecognition() {
