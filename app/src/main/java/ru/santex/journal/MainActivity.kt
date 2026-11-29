@@ -5,6 +5,11 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.graphics.Bitmap
+import android.util.Base64
+import java.io.ByteArrayOutputStream
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -72,7 +77,7 @@ class MainActivity : Activity() {
             }
         }
 
-        @JavascriptInterface fun setOpenJobsCount(count: Int) {
+        @JavascriptInterface fun generateQr(payload: String): String {\n            return try {\n                val matrix = QRCodeWriter().encode(payload.take(1800), BarcodeFormat.QR_CODE, 480, 480)\n                val bitmap = Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888)\n                for (y in 0 until 480) for (x in 0 until 480) bitmap.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)\n                val out = ByteArrayOutputStream()\n                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)\n                Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)\n            } catch (_: Exception) { \"\" }\n        }\n\n        @JavascriptInterface fun setOpenJobsCount(count: Int) {
             getSharedPreferences("santex_notifications", MODE_PRIVATE).edit().putInt("open_count", count.coerceAtLeast(0)).apply()
         }
 
