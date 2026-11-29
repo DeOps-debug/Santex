@@ -77,7 +77,18 @@ class MainActivity : Activity() {
             }
         }
 
-        @JavascriptInterface fun generateQr(payload: String): String {\n            return try {\n                val matrix = QRCodeWriter().encode(payload.take(1800), BarcodeFormat.QR_CODE, 480, 480)\n                val bitmap = Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888)\n                for (y in 0 until 480) for (x in 0 until 480) bitmap.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)\n                val out = ByteArrayOutputStream()\n                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)\n                Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)\n            } catch (_: Exception) { \"\" }\n        }\n\n        @JavascriptInterface fun setOpenJobsCount(count: Int) {
+        @JavascriptInterface fun generateQr(payload: String): String {
+            return try {
+                val matrix = QRCodeWriter().encode(payload.take(1800), BarcodeFormat.QR_CODE, 480, 480)
+                val bitmap = Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888)
+                for (y in 0 until 480) for (x in 0 until 480) bitmap.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+                val out = ByteArrayOutputStream()
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+            } catch (_: Exception) { \"\" }
+        }
+
+        @JavascriptInterface fun setOpenJobsCount(count: Int) {
             getSharedPreferences("santex_notifications", MODE_PRIVATE).edit().putInt("open_count", count.coerceAtLeast(0)).apply()
         }
 
