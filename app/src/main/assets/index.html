@@ -127,7 +127,7 @@ if(/удали|удалить|убери/.test(s)&&/подъезд/.test(s)){
  if(!e)return 'Не нашёл подъезд. Проверь его номер.';
  return deleteEntrance(h.id,e.id)?'Подъезд и связанные с ним заявки удалены после подтверждения.':'Удаление отменено.';
 }
-if(/удали|удалить|убери/.test(s)&&/дом/.test(s)){
+if(/удали|удалить|убери/.test(s)&&/дом/.test(s)&&!/подъезд|заявк|квартир|кв\./.test(s)){
  const hm=s.match(/дом\s*([0-9a-zа-яё-]+)/i),token=hm?.[1]?.toLowerCase();
  const h=token?db.houses.find(x=>x.name.toLowerCase().replace(/дом/g,'').trim().includes(token)):null;
  if(!h)return 'Не нашёл дом. Укажи его номер или название.';
