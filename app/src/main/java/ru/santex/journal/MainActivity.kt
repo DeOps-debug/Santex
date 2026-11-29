@@ -233,7 +233,7 @@ class MainActivity : Activity() {
         ZipInputStream(BufferedInputStream(FileInputStream(archive))).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                val normalized = entry.name.replace('\\\\', '/')
+                val normalized = entry.name.replace('\\', '/')
                 val relative = if (normalized.startsWith("$voskModelName/")) normalized.removePrefix("$voskModelName/") else normalized
                 if (relative.isNotBlank()) {
                     val output = File(targetDir, relative).canonicalFile
