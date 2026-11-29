@@ -27,7 +27,15 @@ class MainActivity : Activity() {
         webView.settings.domStorageEnabled = true
         webView.settings.allowFileAccess = true
         webView.settings.allowContentAccess = true
-        webView.webViewClient = WebViewClient()
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                if (url?.startsWith("tel:") == true) {
+                    try { startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse(url))) } catch (_: Exception) {}
+                    return true
+                }
+                return false
+            }
+        }
         webView.webChromeClient = WebChromeClient()
         webView.addJavascriptInterface(AppBridge(), "AndroidBridge")
         setContentView(webView)
