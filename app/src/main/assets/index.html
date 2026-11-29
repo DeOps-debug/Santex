@@ -1,243 +1,90 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#101827">
-<title>Сантехник — журнал заявок</title>
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101827"><title>Журнал сантехника 2.0</title>
 <style>
-:root{--bg:#0b1220;--panel:#131e30;--panel2:#19263a;--line:#293950;--text:#eef4ff;--muted:#9aabc2;--blue:#4da3ff;--cyan:#37d6c0;--red:#ff6b78;--shadow:0 18px 50px #0005}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% 0%,#1b3555 0,transparent 38%),var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;min-height:100vh}
-.wrap{max-width:1100px;margin:auto;padding:28px 18px 50px}.top{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:24px}.brand{display:flex;align-items:center;gap:13px}.logo{width:48px;height:48px;border-radius:15px;background:linear-gradient(135deg,var(--blue),var(--cyan));display:grid;place-items:center;font-size:25px;box-shadow:0 8px 25px #37b9d455}.brand h1{font-size:clamp(20px,4vw,27px);margin:0;letter-spacing:-.5px}.brand p{margin:2px 0 0;color:var(--muted);font-size:13px}.badge{border:1px solid #2e4965;background:#14253a;color:#a9d5ff;border-radius:30px;padding:7px 12px;font-size:12px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.card{background:linear-gradient(160deg,#17253a,#111b2b);border:1px solid var(--line);border-radius:20px;padding:22px;box-shadow:var(--shadow)}.card h2{font-size:18px;margin:0 0 5px}.sub{color:var(--muted);font-size:13px;margin:0 0 19px}.full{grid-column:1/-1}
-label{display:block;color:#c5d2e4;font-size:13px;font-weight:600;margin:0 0 7px}.field{margin-bottom:15px}input,select,textarea{width:100%;border:1px solid #34465f;background:#0d1726;color:var(--text);border-radius:11px;padding:12px 13px;font:inherit;outline:none;transition:.2s}input:focus,select:focus,textarea:focus{border-color:var(--blue);box-shadow:0 0 0 3px #4da3ff20}textarea{resize:vertical;min-height:88px}select{cursor:pointer}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-button{border:0;border-radius:11px;padding:12px 16px;font:700 14px system-ui;cursor:pointer;transition:transform .15s,filter .15s}button:hover{filter:brightness(1.1);transform:translateY(-1px)}button:active{transform:translateY(0)}.primary{background:linear-gradient(135deg,#398ef0,#35c8c0);color:#061626}.secondary{background:#243750;color:#dceaff;border:1px solid #3b526e}.danger{background:#3a202b;color:#ff9aa4;border:1px solid #6b3542}.actions{display:flex;gap:9px;flex-wrap:wrap}.actions button{flex:1}
-.result{margin-top:15px;padding:15px;border:1px solid #2d5264;background:#102a34;border-radius:13px;display:none}.result.show{display:block}.result .number{font-size:24px;font-weight:800;color:var(--cyan);letter-spacing:.3px}.result small{color:#a7bdc9}.empty{color:var(--muted);font-size:13px}
-.stats{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.stat{background:#0d1929;border:1px solid var(--line);border-radius:12px;padding:10px 13px;color:var(--muted);font-size:12px}.stat b{display:block;color:var(--text);font-size:19px}
-.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}.toolbar input{flex:1;min-width:180px}.list{display:grid;gap:10px}.item{background:#0e1929;border:1px solid #293b53;border-radius:13px;padding:14px;display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center}.item strong{font-size:15px}.item p{margin:4px 0;color:var(--muted);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}.phone{color:var(--cyan)!important;font-weight:700}.item-buttons{display:flex;gap:7px}.item-buttons button{padding:8px 10px;font-size:12px}.note{font-size:12px;color:var(--muted);margin-top:14px}.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:13px}.jobs-table{width:100%;border-collapse:collapse;min-width:850px;font-size:13px}.jobs-table th,.jobs-table td{padding:11px 10px;text-align:left;border-bottom:1px solid #293950;vertical-align:top}.jobs-table th{background:#1b2b41;color:#b9c9dd;position:sticky;top:0}.jobs-table tr:last-child td{border-bottom:0}.jobs-table tr:hover td{background:#17263a}.apt-link{background:none;border:0;color:#66b7ff;padding:0;text-decoration:underline;font:700 14px system-ui}.status-pill{display:inline-block;padding:4px 8px;border-radius:20px;font-size:11px;white-space:nowrap}.status-pill.unfinished{background:#4a2029;color:#ff9aa4}.status-pill.partial{background:#39414d;color:#e0e5ec}.status-pill.done{background:#173c36;color:#8ce4c9}.toast{position:fixed;bottom:20px;left:50%;transform:translate(-50%,20px);background:#dffcf5;color:#09241f;padding:11px 17px;border-radius:12px;font-weight:700;opacity:0;pointer-events:none;transition:.25s;box-shadow:var(--shadow);z-index:5}.toast.show{opacity:1;transform:translate(-50%,0)}
-
-.flat-map{display:grid;gap:7px;overflow-x:auto;padding-bottom:5px}
-.flat-row{display:grid;grid-template-columns:55px repeat(4,minmax(70px,1fr));gap:7px;min-width:390px;align-items:stretch}
-.flat-head{color:var(--muted);font-size:12px;text-align:center;padding:7px 3px}
-.floor-label{display:grid;place-items:center;border:1px solid var(--line);border-radius:10px;background:#0d1929;color:#b9c9dd;font-weight:700}
-.flat-cell{min-height:50px;border:1px solid #34465f;background:#0d1926;color:var(--text);border-radius:10px;padding:7px 3px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px}
-.flat-cell strong{font-size:16px}.flat-cell small{font-size:10px;color:var(--muted)}
-.flat-cell.status-unfinished{border-color:#d94b59;background:#4a2029}
-.flat-cell.status-partial{border-color:#8b929d;background:#39414d}
-.flat-cell.status-done{border-color:#34465f;background:#0d1926}
-.flat-cell.selected{outline:3px solid var(--cyan);background:#1b514b}
-.flat-cell.no-flat{visibility:hidden;pointer-events:none}
-@media(max-width:760px){.flat-row{min-width:390px}}
-
-@media(max-width:760px){.grid{grid-template-columns:1fr}.full{grid-column:auto}.top{align-items:flex-start}.badge{display:none}.card{padding:18px}.item{grid-template-columns:1fr}.item-buttons button{flex:1}}
-@media(max-width:420px){.row{grid-template-columns:1fr}.wrap{padding:18px 12px 35px}}
-</style>
-</head>
-<body>
-<div class="wrap">
-<header class="top">
-  <div class="brand"><div class="logo">🔧</div><div><h1>Журнал сантехника</h1><p>Заявки, адреса и телефоны жильцов</p></div></div>
-  <div class="badge">● Данные хранятся на этом устройстве</div>
-</header>
-
-<main class="grid">
-<section class="card">
-  <h2>＋ Новая заявка / сохранить телефон</h2>
-  <p class="sub">Сохраните контакт по адресу — позже его можно быстро найти.</p>
-  <form id="saveForm">
-    <div class="row">
-      <div class="field"><label for="saveHouse">Дом</label><select id="saveHouse" required><option value="">Выберите дом</option><option>2а</option><option>2</option><option>2б</option><option>2в</option></select></div>
-      <div class="field"><label for="saveApartment">Квартира</label><input id="saveApartment" inputmode="numeric" placeholder="Например, 45" required></div>
-    </div>
-    <div class="row">
-      <div class="field"><label for="saveEntrance">Подъезд</label><input id="saveEntrance" inputmode="numeric" placeholder="Например, 3"></div>
-      <div class="field"><label for="savePhone">Телефон</label><input id="savePhone" type="tel" placeholder="+7 900 000-00-00" required></div>
-    </div>
-    <div class="field"><label for="saveDescription">Описание работы / заявки</label><textarea id="saveDescription" placeholder="Например: замена смесителя, течь стояка..."></textarea></div>
-    <div class="field"><label for="saveStatus">Выполнение задачи</label><select id="saveStatus"><option value="Не выполнено">Не выполнено</option><option value="Выполнено не полностью">Выполнено не полностью</option><option value="Выполнено">Выполнено</option></select></div>
-    <div class="actions"><button class="primary" type="submit">Сохранить заявку</button><button class="secondary" type="reset">Очистить поля</button></div>
-  </form>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#131e30;--panel2:#1a2940;--line:#2b3d56;--txt:#edf4ff;--muted:#9aabc2;--blue:#55a7ff;--cyan:#37d6c0;--red:#ff6677;--yellow:#ffc66d;--green:#57d6a0}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,-apple-system,Roboto,Arial,sans-serif;padding-bottom:calc(78px + env(safe-area-inset-bottom))}.app{max-width:760px;margin:auto;padding:env(safe-area-inset-top) 14px 20px}.top{position:sticky;top:0;z-index:5;margin:0 -14px;padding:12px 16px;background:#101a2aee;backdrop-filter:blur(16px);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}.brand{display:flex;align-items:center;gap:10px;font-weight:850;font-size:18px}.logo{width:38px;height:38px;border-radius:13px;background:linear-gradient(135deg,#428ff2,#37d6c0);display:grid;place-items:center;font-size:21px}.muted,.sub{color:var(--muted);font-size:13px}.screen{display:none;padding-top:16px}.screen.active{display:block}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.card,.stat{background:linear-gradient(150deg,var(--panel),#101a2a);border:1px solid var(--line);border-radius:17px;padding:15px;margin-bottom:12px}.stat b{display:block;font-size:27px}.stat span{color:var(--muted);font-size:12px}.stat.red b{color:var(--red)}.stat.green b{color:var(--green)}h1,h2,h3,p{margin-top:0}h2{font-size:19px;margin-bottom:5px}h3{font-size:16px;margin-bottom:8px}.btn,button{border:0;border-radius:12px;padding:12px 14px;font:700 14px system-ui;cursor:pointer;background:var(--panel2);color:var(--txt);border:1px solid #3a506e}.btn.primary,button.primary{background:linear-gradient(135deg,#428ff2,#37c9c0);color:#071727;border:0}.btn.red,button.red{background:#46232e;color:#ffabb4;border-color:#723846}.btn.green{background:#173d35;color:#9cf0d0;border-color:#286b58}.btn.yellow{background:#45351e;color:#ffda99;border-color:#705329}.actions{display:flex;gap:8px;flex-wrap:wrap}.actions>*{flex:1}.field{margin:10px 0}label{display:block;color:#c9d6e8;font-size:12px;font-weight:700;margin-bottom:6px}input,select,textarea{width:100%;padding:12px;border:1px solid #3a506b;border-radius:11px;background:#0b1626;color:var(--txt);font:inherit;min-width:0}textarea{min-height:84px;resize:vertical}.row{display:grid;grid-template-columns:1fr 1fr;gap:9px}.list{display:grid;gap:9px}.item{border:1px solid var(--line);background:#101b2c;border-radius:14px;padding:13px}.itemhead{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.item p{color:var(--muted);font-size:13px;margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}.pill{font-size:11px;padding:4px 8px;border-radius:20px;background:#24344a;color:#c6d9f1;white-space:nowrap}.pill.done{background:#173c35;color:#9af0ce}.pill.partial{background:#4a3b22;color:#ffda99}.pill.open{background:#4a222d;color:#ff9eaa}.pill.urgent{background:#5b202b;color:#ffadb5}.bottom{position:fixed;bottom:0;left:0;right:0;z-index:10;background:#101a2aee;backdrop-filter:blur(16px);border-top:1px solid var(--line);padding:8px 6px calc(8px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(5,1fr);max-width:760px;margin:auto}.nav{border:0;background:transparent;color:var(--muted);padding:6px 2px;font-size:10px;display:grid;gap:3px;justify-items:center}.nav b{font-size:20px}.nav.active{color:var(--cyan)}.house-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}.house{padding:14px;border:1px solid var(--line);border-radius:14px;background:#111e30;text-align:left;color:var(--txt)}.house strong{display:block;font-size:18px}.house small{color:var(--muted)}.aptgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}.apt{padding:10px 2px;text-align:center;border-radius:10px;border:1px solid var(--line);background:#142238;color:var(--txt)}.apt.open{border-color:#b34c5b;background:#48232c}.apt.partial{border-color:#a17a3e;background:#44361f}.apt.done{border-color:#28755d;background:#173b33}.apt small{display:block;font-size:9px;color:var(--muted)}.phone{color:var(--cyan);font-weight:800}.call{display:inline-block;background:#174337;color:#a6f2d5;padding:10px 14px;border-radius:10px;text-decoration:none;font-weight:800}.empty{text-align:center;color:var(--muted);padding:22px 10px}.mic{width:64px;height:64px;border-radius:50%;font-size:27px;background:linear-gradient(135deg,#438ff3,#37d6c0);color:#071727;border:0}.fab{position:fixed;right:max(18px,calc((100vw - 720px)/2));bottom:92px;border-radius:50%;width:56px;height:56px;font-size:25px;box-shadow:0 10px 30px #0008;z-index:8}.toast{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);padding:11px 16px;background:#e4fff5;color:#09241e;border-radius:12px;display:none;z-index:30;font-weight:700;max-width:90%}.toast.show{display:block}.small{font-size:11px;color:var(--muted)}.hide{display:none!important}.section-title{display:flex;justify-content:space-between;align-items:center;margin:15px 0 9px}.table{overflow:auto}.table table{border-collapse:collapse;width:100%;font-size:12px}.table td,.table th{padding:8px;border-bottom:1px solid var(--line);text-align:left}.tag{display:inline-block;margin:2px;padding:4px 7px;border-radius:7px;background:#24344a;font-size:11px}
+@media(min-width:650px){.stats{grid-template-columns:repeat(4,1fr)}.app{padding-left:22px;padding-right:22px}.top{margin-left:-22px;margin-right:-22px;padding-left:24px;padding-right:24px}}
+</style></head>
+<body><div class="app">
+<header class="top"><div class="brand"><div class="logo">🔧</div><div>Журнал сантехника <div class="small">2.0 · автономный режим</div></div></div><button class="btn" onclick="showScreen('ai')">✦ ИИ</button></header>
+<section id="home" class="screen active">
+ <div class="section-title"><div><h2>Рабочий стол</h2><div class="sub" id="today"></div></div><button class="btn primary" onclick="newJob()">＋ Заявка</button></div>
+ <div class="stats"><div class="stat"><b id="sTotal">0</b><span>Всего заявок</span></div><div class="stat green"><b id="sDone">0</b><span>Выполнено</span></div><div class="stat red"><b id="sOpen">0</b><span>Не выполнено</span></div><div class="stat"><b id="sPart">0</b><span>Частично</span></div></div>
+ <div class="card"><h3>Быстрые действия</h3><div class="grid"><button class="primary" onclick="newJob()">＋ Новая заявка</button><button onclick="newJob(true)">＋ Отдельная заявка</button><button onclick="showScreen('houses')">⌂ Дома</button><button onclick="showScreen('search')">⌕ Найти телефон</button></div></div>
+ <div class="card"><h3>Голосовой помощник</h3><p class="sub">Нажми микрофон и произнеси команду. ИИ-команды обрабатываются на телефоне.</p><div style="display:flex;align-items:center;gap:14px"><button class="mic" onclick="startVoice()">🎙</button><div><b id="voiceState">Готов слушать</b><div class="small">Можно также вводить команды текстом в разделе ИИ.</div></div></div></div>
+ <div class="section-title"><h3>Последние заявки</h3><button class="btn" onclick="showScreen('jobs')">Все</button></div><div id="recentJobs" class="list"></div>
 </section>
-
-<section class="card">
-  <h2>⌕ Найти телефон по адресу</h2>
-  <p class="sub">Выберите дом и введите номер квартиры — покажем сохранённый контакт.</p>
-  <form id="findForm">
-    <div class="row">
-      <div class="field"><label for="findHouse">Дом</label><select id="findHouse" required><option value="">Выберите дом</option><option>2а</option><option>2</option><option>2б</option><option>2в</option></select></div>
-      <div class="field"><label for="findApartment">Квартира</label><input id="findApartment" inputmode="numeric" placeholder="Номер квартиры" required></div>
-    </div>
-    <button class="primary" type="submit" style="width:100%">Найти номер</button>
-  </form>
-  <div class="result" id="findResult" aria-live="polite"></div>
-  <div class="stats"><div class="stat"><b id="totalCount">0</b>Сохранено адресов</div><div class="stat"><b id="houseCount">0</b>Домов с контактами</div></div>
-  <p class="note">Если для квартиры сохранено несколько заявок, отобразится последняя запись. Все заявки останутся в журнале ниже.</p>
-</section>
-
-
-<section class="card full" id="flatMapCard">
-  <h2>▦ Схема квартир по этажам</h2>
-  <p class="sub">10 этажей, квартиры расположены слева направо. На первом этаже — 3 квартиры, на этажах со 2-го по 10-й — по 4.</p>
-  <div class="row">
-    <div class="field"><label for="mapHouse">Дом</label><select id="mapHouse"><option>2</option><option>2а</option><option>2б</option><option>2в</option></select></div>
-    <div class="field"><label for="mapEntrance">Подъезд</label><select id="mapEntrance"></select></div>
-  </div>
-  <div class="toolbar"><input id="mapApartmentSearch" inputmode="numeric" placeholder="Номер квартиры для поиска"><button class="primary" id="mapSearchBtn" type="button">Найти квартиру</button><button class="secondary" id="mapShowAllBtn" type="button">Показать подъезд</button></div>
-  <div class="flat-legend"><span><i class="legend-dot" style="background:#d94b59"></i>Не выполнено</span><span><i class="legend-dot" style="background:#8b929d"></i>Выполнено не полностью</span><span><i class="legend-dot" style="background:#34465f"></i>Выполнено / без заявки</span></div>
-  <div id="mapInfo" class="empty" style="margin:5px 0 12px"></div>
-  <div id="flatMap" class="flat-map"></div>
-  <div id="flatDetails" class="result" aria-live="polite"></div>
-</section>
-
-<section class="card full">
-  <h2>▤ Журнал сохранённых заявок</h2>
-  <p class="sub">Просматривайте, ищите и удаляйте записи.</p>
-  <div class="toolbar"><input id="searchInput" placeholder="Поиск: дом, квартира, телефон или описание..."><button class="secondary" id="exportBtn" type="button">Экспорт копии</button><button class="danger" id="clearBtn" type="button">Удалить всё</button></div>
-  <div class="table-wrap"><table class="jobs-table"><thead><tr><th>Дом</th><th>Квартира</th><th>Подъезд</th><th>Телефон</th><th>Заявка / описание</th><th>Статус</th><th>Дата</th><th>Действия</th></tr></thead><tbody id="recordsList"></tbody></table></div>
-</section>
-</main>
+<section id="houses" class="screen"><div class="section-title"><div><h2>Мои дома</h2><div class="sub">Дома можно заполнять постепенно</div></div><button class="btn primary" onclick="addHouse()">＋ Дом</button></div><div id="houseList" class="house-grid"></div><div class="card" style="margin-top:12px"><h3>Добавить структуру через ИИ</h3><p class="sub">Например: «Для дома 1 создай 3 подъезда: 20, 25 и 18 квартир».</p><textarea id="houseAiText" placeholder="Напиши, сколько подъездов и квартир..."></textarea><button class="btn primary" style="width:100%;margin-top:8px" onclick="runHouseAI()">Создать структуру</button></div></section>
+<section id="building" class="screen"><button class="btn" onclick="showScreen('houses')">← Дома</button><div id="buildingContent"></div></section>
+<section id="jobs" class="screen"><div class="section-title"><div><h2>Журнал заявок</h2><div class="sub">Все адресные и отдельные работы</div></div><button class="btn primary" onclick="newJob()">＋</button></div><input id="jobFilter" placeholder="Поиск по адресу, телефону, описанию..." oninput="renderJobs()"><div class="row"><div class="field"><label>Статус</label><select id="statusFilter" onchange="renderJobs()"><option value="">Все</option><option>Не выполнено</option><option>Выполнено не полностью</option><option>Выполнено</option></select></div><div class="field"><label>Тип</label><select id="typeFilter" onchange="renderJobs()"><option value="">Все</option><option value="house">По дому</option><option value="independent">Отдельные</option></select></div></div><div id="jobList" class="list"></div></section>
+<section id="form" class="screen"><button class="btn" onclick="showScreen('jobs')">← Назад</button><h2 id="formTitle" style="margin-top:14px">Новая заявка</h2><form id="jobForm" onsubmit="saveJob(event)">
+<input type="hidden" id="jobId"><div class="field"><label>Тип заявки</label><select id="jobType" onchange="toggleAddress()"><option value="house">По дому / квартире</option><option value="independent">Отдельная, без привязки к дому</option></select></div>
+<div id="addressFields"><div class="field"><label>Дом</label><select id="jobHouse" onchange="fillEntrances()"></select></div><div class="row"><div class="field"><label>Подъезд</label><select id="jobEntrance" onchange="fillApartments()"></select></div><div class="field"><label>Квартира</label><select id="jobApartment"></select></div></div><div class="field"><label>Телефон жильца</label><input id="jobPhone" type="tel" placeholder="+7..."></div></div>
+<div class="field"><label>Описание / неисправность</label><textarea id="jobDescription" required placeholder="Что произошло и что нужно сделать?"></textarea></div>
+<div class="row"><div class="field"><label>Статус</label><select id="jobStatus"><option>Не выполнено</option><option>Выполнено не полностью</option><option>Выполнено</option></select></div><div class="field"><label>Приоритет</label><select id="jobPriority"><option>Обычная</option><option>Срочная</option><option>Аварийная</option><option>Плановая</option></select></div></div>
+<div class="field"><label>Категория</label><select id="jobCategory"><option>Сантехника</option><option>Отопление</option><option>Канализация</option><option>ХВС / ГВС</option><option>Подвал / чердак</option><option>Тепловой узел</option><option>Другое</option></select></div>
+<div class="field"><label>Комментарий / что осталось сделать</label><textarea id="jobComment" placeholder="Дополнительные сведения"></textarea></div>
+<div class="field"><label>Материалы и запчасти</label><input id="jobMaterials" placeholder="Кран, прокладка, фитинг..."></div>
+<div class="field"><label>Чек-лист (каждый пункт с новой строки)</label><textarea id="jobChecklist" placeholder="Перекрыть воду&#10;Заменить деталь&#10;Проверить герметичность"></textarea></div>
+<div class="actions"><button class="btn primary" type="submit">Сохранить</button><button class="btn" type="button" onclick="showScreen('jobs')">Отмена</button></div></form></section>
+<section id="search" class="screen"><h2>Поиск квартиры и телефона</h2><p class="sub">Найди жильца по дому, квартире или номеру телефона.</p><input id="contactSearch" placeholder="Дом, квартира, телефон..." oninput="renderContacts()"><div id="contactList" class="list" style="margin-top:12px"></div></section>
+<section id="ai" class="screen"><h2>ИИ-помощник</h2><p class="sub">Локальный помощник без интернета: понимает команды для заявок, статусов, поиска, домов и контактов.</p><div class="card"><div id="chat" class="list"><div class="item">Привет! Например: «Создай заявку дом 1 квартира 25 течёт кран» или «Покажи незакрытые заявки».</div></div><div class="field"><textarea id="aiInput" placeholder="Напиши команду..."></textarea></div><div class="actions"><button class="btn primary" onclick="askAI()">Отправить</button><button class="btn" onclick="startVoice()">🎙 Голос</button></div></div></section>
+<section id="tools" class="screen"><h2>Инструменты и отчёты</h2><div class="grid"><button onclick="exportBackup()">⬇ Резервная копия JSON</button><button onclick="document.getElementById('importFile').click()">⬆ Восстановить копию</button><button onclick="exportCSV()">▤ Экспорт Excel/CSV</button><button onclick="window.print()">▧ Печать / PDF</button><button onclick="showScreen('calendar')">▦ Календарь</button><button onclick="showScreen('inspections')">✓ Плановые обходы</button><button onclick="showScreen('materials')">▣ Склад материалов</button><button onclick="showScreen('stats')">▥ Аналитика</button></div><input id="importFile" type="file" accept=".json,application/json" class="hide" onchange="importBackup(event)"><div class="card" style="margin-top:12px"><h3>Резервирование</h3><p class="sub">Все записи хранятся на телефоне. Делай копию перед обновлением или переносом на другой телефон.</p><p id="storageInfo" class="small"></p></div></section>
+<section id="calendar" class="screen"><h2>Календарь работ</h2><input id="calendarDate" type="date" onchange="renderCalendar()"><div id="calendarList" class="list" style="margin-top:12px"></div></section>
+<section id="inspections" class="screen"><div class="section-title"><h2>Плановые обходы</h2><button class="btn primary" onclick="addInspection()">＋</button></div><div id="inspectionList" class="list"></div></section>
+<section id="materials" class="screen"><div class="section-title"><h2>Склад материалов</h2><button class="btn primary" onclick="addMaterial()">＋</button></div><div id="materialList" class="list"></div></section>
+<section id="stats" class="screen"><h2>Аналитика</h2><div id="statsContent" class="card"></div></section>
 </div>
-<div class="toast" id="toast"></div>
+<button class="fab primary" onclick="newJob()" title="Новая заявка">＋</button>
+<nav class="bottom"><button class="nav active" data-screen="home" onclick="showScreen('home')"><b>⌂</b>Главная</button><button class="nav" data-screen="houses" onclick="showScreen('houses')"><b>▦</b>Дома</button><button class="nav" data-screen="jobs" onclick="showScreen('jobs')"><b>▤</b>Заявки</button><button class="nav" data-screen="ai" onclick="showScreen('ai')"><b>✦</b>ИИ</button><button class="nav" data-screen="tools" onclick="showScreen('tools')"><b>⚙</b>Ещё</button></nav><div id="toast" class="toast"></div>
 <script>
-const STORAGE_KEY='plumber_jobs_v1';
-let records=[];
-try{records=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');if(!Array.isArray(records))records=[]}catch(e){records=[]}
-const $=id=>document.getElementById(id);
-const norm=s=>String(s??'').trim().toLowerCase();
-const addressKey=(house,apt)=>norm(house)+'|'+norm(apt);
-function persist(){localStorage.setItem(STORAGE_KEY,JSON.stringify(records));render()}
-function notify(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2300)}
-function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-$('saveForm').addEventListener('submit',e=>{
- e.preventDefault();
- const house=$('saveHouse').value,apartment=$('saveApartment').value.trim(),entrance=$('saveEntrance').value.trim(),phone=$('savePhone').value.trim(),description=$('saveDescription').value.trim(),status=$('saveStatus').value;
- if(!house||!apartment||!phone){notify('Заполните дом, квартиру и телефон');return}
- records.unshift({id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),house,apartment,entrance,phone,description,status,created:new Date().toISOString()});
- persist();$('saveForm').reset();notify('Заявка сохранена')
-});
-$('findForm').addEventListener('submit',e=>{
- e.preventDefault();const house=$('findHouse').value,apt=$('findApartment').value.trim();
- const found=records.find(r=>addressKey(r.house,r.apartment)===addressKey(house,apt));
- const box=$('findResult');box.classList.add('show');
- if(!found){box.innerHTML='<strong>Контакт не найден</strong><br><small>Для этого адреса пока нет сохранённого телефона.</small>';return}
- box.innerHTML=`<small>Телефон для дома ${escapeHtml(found.house)}, квартира ${escapeHtml(found.apartment)}</small><div class="number">${escapeHtml(found.phone)}</div>${found.entrance?`<small>Подъезд: ${escapeHtml(found.entrance)}</small>`:''}${found.description?`<p>${escapeHtml(found.description)}</p>`:''}`;
-});
-function render(){
- $('totalCount').textContent=records.length;
- $('houseCount').textContent=new Set(records.map(r=>norm(r.house))).size;
- const q=norm($('searchInput').value);
- const filtered=records.filter(r=>[r.house,r.apartment,r.entrance,r.phone,r.description].some(v=>norm(v).includes(q)));
- $('recordsList').innerHTML=filtered.length?filtered.map(r=>`<tr>
- <td>${escapeHtml(r.house)}</td>
- <td><button class="apt-link" type="button" onclick="newRequestFor('${r.id}')">${escapeHtml(r.apartment)}</button></td>
- <td>${escapeHtml(r.entrance||'—')}</td>
- <td class="phone">${escapeHtml(r.phone)}</td>
- <td>${escapeHtml(r.description||'—')}</td>
- <td><span class="status-pill ${r.status==='Не выполнено'?'unfinished':r.status==='Выполнено не полностью'?'partial':'done'}">${escapeHtml(r.status||'Не выполнено')}</span></td>
- <td>${r.created?new Date(r.created).toLocaleString('ru-RU'):'—'}</td>
- <td><div class="item-buttons"><button class="secondary" onclick="editRecord('${r.id}')">Изменить</button><button class="danger" onclick="deleteRecord('${r.id}')">Удалить</button></div></td>
- </tr>`).join(''):'<tr><td colspan="8" class="empty">Заявок пока нет. Нажмите на квартиру в схеме или добавьте заявку через форму.</td></tr>';
- if($('mapHouse')&&$('mapEntrance')&&$('mapEntrance').value)drawFlatMap();
-}
-window.newRequestFor=id=>{
- const r=records.find(x=>x.id===id);if(!r)return;
- $('saveHouse').value=r.house;$('saveApartment').value=r.apartment;$('saveEntrance').value=r.entrance||'';
- $('savePhone').value=r.phone||'';$('saveDescription').value='';$('saveStatus').value='Не выполнено';
- window.scrollTo({top:0,behavior:'smooth'});$('saveDescription').focus();
- notify('Адрес заполнен. Добавьте описание новой заявки и сохраните');
-};
-window.startRequestForApartment=(house,apt,entrance='')=>{
- $('saveHouse').value=house;$('saveApartment').value=String(apt);$('saveEntrance').value=String(entrance||'');
- const previous=[...records].reverse().find(r=>addressKey(r.house,r.apartment)===addressKey(house,String(apt)));
- $('savePhone').value=previous?.phone||'';
- $('saveDescription').value='';$('saveStatus').value='Не выполнено';
- window.scrollTo({top:0,behavior:'smooth'});$('saveDescription').focus();
- notify('Адрес квартиры заполнен — внесите заявку');
-};
-window.deleteRecord=id=>{if(!confirm('Удалить эту заявку?'))return;records=records.filter(r=>r.id!==id);persist();notify('Запись удалена')};
-window.editRecord=id=>{
- const r=records.find(x=>x.id===id);if(!r)return;
- $('saveHouse').value=r.house;$('saveApartment').value=r.apartment;$('saveEntrance').value=r.entrance||'';$('savePhone').value=r.phone;$('saveDescription').value=r.description||'';$('saveStatus').value=r.status||'Не выполнено';
- records=records.filter(x=>x.id!==id);persist();window.scrollTo({top:0,behavior:'smooth'});notify('Запись загружена в форму — сохраните после изменений')
-};
-$('searchInput').addEventListener('input',render);
-$('clearBtn').addEventListener('click',()=>{if(!records.length)return;if(confirm('Точно удалить ВСЕ сохранённые заявки? Это действие нельзя отменить.')){records=[];persist();$('findResult').classList.remove('show');notify('Журнал очищен')}});
-$('exportBtn').addEventListener('click',()=>{
- const blob=new Blob([JSON.stringify(records,null,2)],{type:'application/json;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');
- a.href=url;a.download='zhurnal-santehnika-'+new Date().toISOString().slice(0,10)+'.json';a.click();URL.revokeObjectURL(url);notify('Копия журнала скачана')
-});
-
-// Подъезды с 39 квартирами: 3 квартиры на первом этаже и по 4 на этажах 2–10.
-const entranceRanges = {
- '2': [{n:1,start:1,end:40},{n:2,start:41,end:79},{n:3,start:80,end:119}],
- '2а':[{n:1,start:1,end:40},{n:2,start:41,end:79},{n:3,start:80,end:119},{n:4,start:120,end:158}]
-};
-function getMapRange(){
- const house=$('mapHouse').value, entrance=Number($('mapEntrance').value);
- return (entranceRanges[house]||[]).find(x=>x.n===entrance);
-}
-function renderFlatDetails(apt){
- const house=$('mapHouse').value;
- const found=records.filter(r=>addressKey(r.house,r.apartment)===addressKey(house,String(apt)));
- const range=getMapRange();
- const box=$('flatDetails');box.classList.add('show');
- const entrance=range?.n||'';
- let content=`<strong>Дом ${escapeHtml(house)}, квартира ${escapeHtml(apt)}</strong>`;
- if(!found.length) content+=`<p class="empty">По этой квартире пока нет заявок.</p>`;
- else content+=found.map(r=>`<div style="border-top:1px solid #2d5264;padding-top:9px;margin-top:9px">
- <div class="number">${escapeHtml(r.phone||'Телефон не указан')}</div>
- <p><strong>Статус:</strong> ${escapeHtml(r.status||'Не выполнено')}</p>
- ${r.description?`<p>${escapeHtml(r.description)}</p>`:''}
- <div class="item-buttons"><button class="secondary" type="button" onclick="editRecord('${r.id}')">Изменить</button></div>
- </div>`).join('');
- content+=`<div style="margin-top:13px"><button class="primary" type="button" onclick="startRequestForApartment('${escapeHtml(house)}','${escapeHtml(apt)}','${escapeHtml(entrance)}')">＋ Добавить заявку по этой квартире</button></div>`;
- box.innerHTML=content;
-}
-function drawFlatMap(targetApt=null){
- const range=getMapRange(), map=$('flatMap');
- $('flatDetails').classList.remove('show');
- if(!range){map.innerHTML='<div class="empty">Для дома 2б и 2в диапазоны квартир пока не заданы. Доступны схемы домов 2 и 2а.</div>';$('mapInfo').textContent='';return}
- const total=range.end-range.start+1;
- $('mapInfo').textContent=`Дом ${$('mapHouse').value} · подъезд ${range.n} · квартиры ${range.start}–${range.end}`;
- let rows='<div class="flat-row"><div class="flat-head">Этаж</div><div class="flat-head">1 квартира · слева</div><div class="flat-head">2 квартира</div><div class="flat-head">3 квартира</div><div class="flat-head">4 квартира · справа</div></div>';
- for(let floor=10;floor>=1;floor--){
-   const count=floor===1?Math.min(3,total-(floor-1)*4):Math.min(4,Math.max(0,total-(floor-1)*4));
-   rows+=`<div class="flat-row"><div class="floor-label">${floor}</div>`;
-   for(let col=0;col<4;col++){
-     if(col>=count){rows+='<div class="flat-cell no-flat"></div>';continue}
-     const apt=range.start+(floor-1)*4+col;
-     const record=records.find(r=>addressKey(r.house,r.apartment)===addressKey($('mapHouse').value,String(apt)));
-     const status=record?(record.status||'Не выполнено'):'';
-     const statusClass=status==='Не выполнено'?'status-unfinished':status==='Выполнено не полностью'?'status-partial':'status-done';
-     const statusText=status==='Не выполнено'?'Не выполнено':status==='Выполнено не полностью'?'Не полностью':status==='Выполнено'?'Выполнено':'Нет заявки';
-     const selected=targetApt!==null&&Number(targetApt)===apt;
-     rows+=`<button type="button" class="flat-cell ${record?statusClass:''} ${selected?'selected':''}" data-apartment="${apt}"><strong>${apt}</strong><small>${statusText}</small></button>`;
-   }
-   rows+='</div>';
- }
- map.innerHTML=rows;
- map.querySelectorAll('[data-apartment]').forEach(btn=>btn.addEventListener('click',()=>renderFlatDetails(btn.dataset.apartment)));
- if(targetApt!==null)renderFlatDetails(targetApt);
-}
-function refreshMapEntrances(){
- const house=$('mapHouse').value, ranges=entranceRanges[house]||[];
- $('mapEntrance').innerHTML=ranges.length?ranges.map(x=>`<option value="${x.n}">${x.n} подъезд · кв. ${x.start}–${x.end}</option>`).join(''):'<option value="">Диапазоны не заданы</option>';
- drawFlatMap();
-}
-$('mapHouse').addEventListener('change',refreshMapEntrances);
-$('mapEntrance').addEventListener('change',()=>drawFlatMap());
-$('mapShowAllBtn').addEventListener('click',()=>{$('mapApartmentSearch').value='';drawFlatMap()});
-$('mapSearchBtn').addEventListener('click',()=>{
- const apt=$('mapApartmentSearch').value.trim(), house=$('mapHouse').value;
- if(!apt){notify('Введите номер квартиры');return}
- const match=(entranceRanges[house]||[]).find(x=>Number(apt)>=x.start&&Number(apt)<=x.end);
- if(!match){notify('Квартира не входит в заданные диапазоны');return}
- $('mapEntrance').value=String(match.n);drawFlatMap(Number(apt));
-});
-$('mapApartmentSearch').addEventListener('keydown',e=>{if(e.key==='Enter')$('mapSearchBtn').click()});
-refreshMapEntrances();
-
-render();
-</script>
-</body>
-</html>
+const KEY='santex_v2_data';const $=id=>document.getElementById(id);const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);const today=()=>new Date().toISOString().slice(0,10);const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let db={houses:[],jobs:[],inspections:[],materials:[],history:[]};let currentHouse=null;let voiceBusy=false;
+function load(){try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&typeof v==='object')db={...db,...v};else migrateOld()}catch(e){migrateOld()}if(!db.houses.length){db.houses=[{id:'house1',name:'Дом 1',entrances:[]},{id:'house2',name:'Дом 2',entrances:[]}];save()} }
+function migrateOld(){try{const old=JSON.parse(localStorage.getItem('plumber_jobs_v1')||'[]');if(Array.isArray(old)){db.jobs=old.map(r=>({id:r.id||uid(),type:'house',house:r.house||'',entrance:r.entrance||'',apartment:r.apartment||'',phone:r.phone||'',description:r.description||'',status:r.status||'Не выполнено',priority:'Обычная',category:'Сантехника',created:r.created||new Date().toISOString(),updated:r.created||new Date().toISOString(),comment:'',materials:'',checklist:[]}));const hs=[...new Set(old.map(x=>String(x.house||'')).filter(Boolean))];db.houses=hs.map((h,i)=>({id:'m'+i,name:h,entrances:[]}));} }catch(e){} }
+function save(){localStorage.setItem(KEY,JSON.stringify(db));renderAll()}
+function toast(s){$('toast').textContent=s;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2400)}
+function showScreen(id){document.querySelectorAll('.screen').forEach(x=>x.classList.toggle('active',x.id===id));document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('active',x.dataset.screen===id));if(id==='houses')renderHouses();if(id==='jobs')renderJobs();if(id==='search')renderContacts();if(id==='tools')$('storageInfo').textContent='Локально сохранено: '+db.jobs.length+' заявок · '+db.houses.length+' домов';if(id==='calendar')renderCalendar();if(id==='inspections')renderInspections();if(id==='materials')renderMaterials();if(id==='stats')renderStats();window.scrollTo(0,0)}
+function renderAll(){renderHome();renderHouses();renderJobs();renderContacts()}
+function renderHome(){const j=db.jobs;$('today').textContent=new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});$('sTotal').textContent=j.length;$('sDone').textContent=j.filter(x=>x.status==='Выполнено').length;$('sOpen').textContent=j.filter(x=>x.status==='Не выполнено').length;$('sPart').textContent=j.filter(x=>x.status==='Выполнено не полностью').length;$('recentJobs').innerHTML=j.slice().sort((a,b)=>(b.updated||'').localeCompare(a.updated||'')).slice(0,5).map(jobCard).join('')||'<div class="empty">Заявок пока нет</div>'}
+function statusClass(s){return s==='Выполнено'?'done':s==='Выполнено не полностью'?'partial':'open'}
+function addr(j){return j.type==='independent'?'Отдельная заявка':(j.house||'Дом?')+(j.entrance?' · п. '+j.entrance:'')+(j.apartment?' · кв. '+j.apartment:'')}
+function jobCard(j){return '<article class="item"><div class="itemhead"><b>'+esc(addr(j))+'</b><span class="pill '+statusClass(j.status)+'">'+esc(j.status)+'</span></div><p>'+esc(j.description)+'</p><div class="small">'+esc(j.priority||'Обычная')+' · '+esc(j.category||'')+' · '+new Date(j.created).toLocaleString('ru-RU')+'</div>'+(j.phone?'<p class="phone">'+esc(j.phone)+' <a class="call" href="tel:'+esc(j.phone.replace(/[^+\d]/g,''))+'">Позвонить</a></p>':'')+'<div class="actions" style="margin-top:8px"><button onclick="changeStatus(\''+j.id+'\',\'Выполнено\')" class="btn green">Выполнено</button><button onclick="changeStatus(\''+j.id+'\',\'Выполнено не полностью\')" class="btn yellow">Частично</button><button onclick="changeStatus(\''+j.id+'\',\'Не выполнено\')" class="btn red">Не выполнено</button><button onclick="editJob(\''+j.id+'\')" class="btn">Изменить</button></div></article>'}
+function renderJobs(){if(!$('jobList'))return;let q=($('jobFilter')?.value||'').toLowerCase(),st=$('statusFilter')?.value||'',ty=$('typeFilter')?.value||'';let a=db.jobs.filter(j=>(!st||j.status===st)&&(!ty||j.type===ty)&&[addr(j),j.description,j.phone,j.comment].join(' ').toLowerCase().includes(q)).sort((x,y)=>(y.updated||'').localeCompare(x.updated||''));$('jobList').innerHTML=a.map(jobCard).join('')||'<div class="empty">Ничего не найдено</div>'}
+function newJob(ind=false){$('jobForm').reset();$('jobId').value='';$('formTitle').textContent=ind?'Отдельная заявка':'Новая заявка';$('jobType').value=ind?'independent':'house';fillHouseOptions();toggleAddress();showScreen('form')}
+function toggleAddress(){$('addressFields').classList.toggle('hide',$('jobType').value==='independent')}
+function fillHouseOptions(){let sel=$('jobHouse');sel.innerHTML=db.houses.map(h=>'<option value="'+esc(h.id)+'">'+esc(h.name)+'</option>').join('');if(!db.houses.length)sel.innerHTML='<option value="">Сначала добавьте дом</option>';fillEntrances()}
+function fillEntrances(){let h=db.houses.find(x=>x.id===$('jobHouse').value);$('jobEntrance').innerHTML=(h?.entrances||[]).map(e=>'<option value="'+esc(e.id)+'">'+esc(e.name)+'</option>').join('');if(!h?.entrances?.length)$('jobEntrance').innerHTML='<option value="">Не задан</option>';fillApartments()}
+function fillApartments(){let h=db.houses.find(x=>x.id===$('jobHouse').value),e=h?.entrances.find(x=>x.id===$('jobEntrance').value);$('jobApartment').innerHTML='<option value="">Не выбрана</option>'+(e?Array.from({length:e.count},(_,i)=>'<option>'+(i+1)+'</option>').join(''):'')}
+function saveJob(ev){ev.preventDefault();let id=$('jobId').value,old=db.jobs.find(x=>x.id===id),j={id:id||uid(),type:$('jobType').value,house:db.houses.find(h=>h.id===$('jobHouse').value)?.name||'',houseId:$('jobHouse').value,entrance:db.houses.find(h=>h.id===$('jobHouse').value)?.entrances.find(e=>e.id===$('jobEntrance').value)?.name||'',entranceId:$('jobEntrance').value,apartment:$('jobApartment').value,phone:$('jobPhone').value.trim(),description:$('jobDescription').value.trim(),status:$('jobStatus').value,priority:$('jobPriority').value,category:$('jobCategory').value,comment:$('jobComment').value,materials:$('jobMaterials').value,checklist:$('jobChecklist').value.split('\n').filter(Boolean),created:old?.created||new Date().toISOString(),updated:new Date().toISOString()};if(old){db.jobs=db.jobs.map(x=>x.id===id?j:x)}else db.jobs.unshift(j);db.history.unshift({at:new Date().toISOString(),jobId:j.id,action:old?'Изменена заявка':'Создана заявка',status:j.status});save();toast('Заявка сохранена');showScreen('jobs')}
+function editJob(id){let j=db.jobs.find(x=>x.id===id);if(!j)return;newJob(j.type==='independent');$('jobId').value=id;$('formTitle').textContent='Изменить заявку';$('jobType').value=j.type;fillHouseOptions();$('jobHouse').value=j.houseId||'';fillEntrances();$('jobEntrance').value=j.entranceId||'';fillApartments();$('jobApartment').value=j.apartment||'';['jobPhone','jobDescription','jobStatus','jobPriority','jobCategory','jobComment','jobMaterials'].forEach((k,i)=>$(k).value=[j.phone,j.description,j.status,j.priority,j.category,j.comment,j.materials][i]||'');$('jobChecklist').value=(j.checklist||[]).join('\n');toggleAddress()}
+function changeStatus(id,s){let j=db.jobs.find(x=>x.id===id);if(!j)return;j.status=s;j.updated=new Date().toISOString();db.history.unshift({at:j.updated,jobId:id,action:'Статус изменён',status:s});save();toast('Статус: '+s)}
+function renderHouses(){$('houseList').innerHTML=db.houses.map(h=>'<button class="house" onclick="openHouse(\''+h.id+'\')"><strong>⌂ '+esc(h.name)+'</strong><small>'+h.entrances.length+' подъездов · '+h.entrances.reduce((n,e)=>n+e.count,0)+' квартир</small></button>').join('')||'<div class="empty">Добавьте первый дом</div>'}
+function addHouse(){let n=prompt('Название или адрес дома:');if(!n)return;db.houses.push({id:uid(),name:n,entrances:[]});save();toast('Дом добавлен')}
+function openHouse(id){currentHouse=id;let h=db.houses.find(x=>x.id===id);$('buildingContent').innerHTML='<h2 style="margin-top:14px">'+esc(h.name)+'</h2><p class="sub">Добавляй подъезды и количество квартир — схему можно менять в любое время.</p><button class="btn primary" onclick="addEntrance()">＋ Добавить подъезд</button><div id="entranceCards" class="list" style="margin-top:12px">'+h.entrances.map(e=>'<div class="item"><div class="itemhead"><b>'+esc(e.name)+'</b><span class="pill">'+e.count+' квартир</span></div><div class="actions"><button class="btn" onclick="openEntrance(\''+e.id+'\')">Квартиры</button><button class="btn" onclick="editEntrance(\''+e.id+'\')">Изменить</button></div></div>').join('')+'</div>';showScreen('building')}
+function addEntrance(){let h=db.houses.find(x=>x.id===currentHouse);let name=prompt('Номер или название подъезда:');if(!name)return;let count=Number(prompt('Сколько квартир в подъезде?','40'));if(!Number.isInteger(count)||count<1||count>500){toast('Укажи число от 1 до 500');return}h.entrances.push({id:uid(),name:/подъезд/i.test(name)?name:name+' подъезд',count});save();openHouse(h.id)}
+function editEntrance(id){let h=db.houses.find(x=>x.id===currentHouse),e=h.entrances.find(x=>x.id===id);let n=prompt('Название подъезда',e.name);if(n===null)return;let c=Number(prompt('Количество квартир',e.count));if(!Number.isInteger(c)||c<1||c>500)return;e.name=n;e.count=c;save();openHouse(h.id)}
+function openEntrance(id){let h=db.houses.find(x=>x.id===currentHouse),e=h.entrances.find(x=>x.id===id);let j=db.jobs.filter(x=>x.houseId===h.id&&x.entranceId===id);$('buildingContent').innerHTML='<button class="btn" onclick="openHouse(\''+h.id+'\')">← Подъезды</button><h2 style="margin-top:14px">'+esc(h.name)+' · '+esc(e.name)+'</h2><p class="sub">Выбери квартиру, чтобы посмотреть заявки и телефон жильца.</p><div class="aptgrid">'+Array.from({length:e.count},(_,i)=>{let n=String(i+1),jobs=j.filter(x=>x.apartment===n),s=jobs.some(x=>x.status==='Не выполнено')?'open':jobs.some(x=>x.status==='Выполнено не полностью')?'partial':jobs.length?'done':'';return '<button class="apt '+s+'" onclick="openApartment(\''+h.id+'\',\''+id+'\',\''+n+'\')">'+n+'<small>'+ (jobs.length?jobs.length+' заяв.':'—')+'</small></button>'}).join('')+'</div>'}
+function openApartment(hid,eid,n){let h=db.houses.find(x=>x.id===hid),e=h.entrances.find(x=>x.id===eid),jobs=db.jobs.filter(x=>x.houseId===hid&&x.entranceId===eid&&x.apartment===n),phone=jobs.find(x=>x.phone)?.phone||'';$('buildingContent').innerHTML='<button class="btn" onclick="openEntrance(\''+eid+'\')">← Квартиры</button><h2 style="margin-top:14px">'+esc(h.name)+' · '+esc(e.name)+' · кв. '+n+'</h2><div class="card"><label>Телефон жильца</label><input id="residentPhone" type="tel" value="'+esc(phone)+'" placeholder="+7..."><button class="btn primary" style="width:100%;margin-top:8px" onclick="saveResidentPhone(\''+hid+'\',\''+eid+'\',\''+n+'\')">Сохранить телефон</button>'+(phone?'<a class="call" style="display:block;text-align:center;margin-top:8px" href="tel:'+esc(phone.replace(/[^+\d]/g,''))+'">☎ Позвонить жильцу</a>':'')+'</div><button class="btn primary" onclick="newAddressJob(\''+hid+'\',\''+eid+'\',\''+n+'\')">＋ Новая заявка по квартире</button><div class="list" style="margin-top:12px">'+jobs.map(jobCard).join('')+'</div>'}
+function saveResidentPhone(h,e,a){let p=$('residentPhone').value.trim();let j=db.jobs.find(x=>x.houseId===h&&x.entranceId===e&&x.apartment===a);if(j){j.phone=p;j.updated=new Date().toISOString()}else db.jobs.unshift({id:uid(),type:'house',houseId:h,house:db.houses.find(x=>x.id===h).name,entranceId:e,entrance:db.houses.find(x=>x.id===h).entrances.find(x=>x.id===e).name,apartment:a,phone:p,description:'Контакт жильца',status:'Выполнено',priority:'Плановая',category:'Контакт',created:new Date().toISOString(),updated:new Date().toISOString()});save();openApartment(h,e,a);toast('Телефон сохранён')}
+function newAddressJob(h,e,a){newJob();$('jobHouse').value=h;fillEntrances();$('jobEntrance').value=e;fillApartments();$('jobApartment').value=a;let old=db.jobs.find(x=>x.houseId===h&&x.entranceId===e&&x.apartment===a&&x.phone);if(old)$('jobPhone').value=old.phone}
+function renderContacts(){if(!$('contactList'))return;let q=($('contactSearch')?.value||'').toLowerCase();let seen=new Set(),rows=[];db.jobs.forEach(j=>{if(!j.phone||j.type==='independent')return;let k=[j.houseId,j.entranceId,j.apartment].join('|');if(seen.has(k))return;seen.add(k);rows.push(j)});rows=rows.filter(j=>(addr(j)+' '+j.phone).toLowerCase().includes(q));$('contactList').innerHTML=rows.map(j=>'<div class="item"><b>'+esc(addr(j))+'</b><p class="phone">'+esc(j.phone)+'</p><a class="call" href="tel:'+esc(j.phone.replace(/[^+\d]/g,''))+'">☎ Позвонить</a></div>').join('')||'<div class="empty">Контакты не найдены. Номер можно добавить в карточке квартиры.</div>'}
+function runHouseAI(){let t=$('houseAiText').value;let m=t.match(/(?:дом\s*)?(\d+\w?)[\s\S]*?(\d+)\s*подъезд[а-яё]*[\s\S]*?(\d+)\s*(?:квартир[а-яё]*\s*)?(?:в\s*первом)?[\s\S]*?(\d+)\s*(?:квартир[а-яё]*)?[\s\S]*?(\d+)\s*(?:квартир[а-яё]*)?/i);let h=db.houses.find(x=>x.name.toLowerCase().includes((m?.[1]||'').toLowerCase()))||db.houses[0];if(!m){let nums=(t.match(/\d+/g)||[]).map(Number);if(nums.length<2){toast('Напиши, например: дом 1 — 3 подъезда по 20 квартир');return}let count=nums[0],flats=nums.slice(1);h=db.houses[0];h.entrances=Array.from({length:count},(_,i)=>({id:uid(),name:(i+1)+' подъезд',count:flats[i]||flats[flats.length-1]}));}else{let nums=(t.match(/\d+/g)||[]).map(Number);let count=nums[1],flats=nums.slice(2);h.entrances=Array.from({length:count},(_,i)=>({id:uid(),name:(i+1)+' подъезд',count:flats[i]||flats[flats.length-1]||40}))}save();$('houseAiText').value='';toast('Структура дома создана. Проверь количество квартир.')}
+function addChat(who,msg){let el=document.createElement('div');el.className='item';el.innerHTML='<b>'+esc(who)+'</b><p>'+esc(msg)+'</p>';$('chat').appendChild(el)}
+function askAI(){let t=$('aiInput').value.trim();if(!t)return;$('aiInput').value='';addChat('Ты',t);let reply=processCommand(t);addChat('Помощник',reply)}
+function processCommand(t){let s=t.toLowerCase();if(/покажи|найди|список/.test(s)&&/незакры|не выполн|открыт/.test(s)){let a=db.jobs.filter(j=>j.status!=='Выполнено');return a.length?'Найдено '+a.length+' незакрытых заявок. Перейди в раздел «Заявки». '+a.slice(0,5).map(addr).join('; '):'Незакрытых заявок нет.'}if(/сколько/.test(s)&&/заяв/.test(s))return 'Всего '+db.jobs.length+' заявок; выполнено '+db.jobs.filter(j=>j.status==='Выполнено').length+'; не выполнено '+db.jobs.filter(j=>j.status==='Не выполнено').length+'; частично '+db.jobs.filter(j=>j.status==='Выполнено не полностью').length+'.';let status=s.includes('не полностью')||s.includes('частично')?'Выполнено не полностью':s.includes('не выполнено')?'Не выполнено':s.includes('выполнено')?'Выполнено':null;let apt=(s.match(/квартир[аыуе]?(?:ы)?\s*(?:номер)?\s*(\d+)/)||s.match(/кв\.?\s*(\d+)/)||[])[1];let house=(s.match(/дом[аеу]?\s*([\w-]+)/)||[])[1];let matches=db.jobs.filter(j=>(!apt||j.apartment===apt)&&(!house||j.house.toLowerCase().includes(house)));if(status&&matches.length){matches[0].status=status;matches[0].updated=new Date().toISOString();save();return 'Статус заявки '+addr(matches[0])+' изменён на «'+status+'». Если это не та заявка, открой журнал и исправь вручную.'}if(/создай|добавь|новая заяв/.test(s)){let description=t.replace(/создай|добавь|новая заявка/ig,'').trim();newJob();if(apt)$('jobApartment').value=apt;if(house){let h=db.houses.find(x=>x.name.toLowerCase().includes(house));if(h){$('jobHouse').value=h.id;fillEntrances()}}$('jobDescription').value=description;return 'Открыл форму новой заявки. Проверь адрес и описание, затем нажми «Сохранить».'}if(/дом/.test(s)&&/подъезд/.test(s)){$('houseAiText').value=t;runHouseAI();return 'Попробовал создать подъезды и квартиры. Проверь структуру в разделе «Дома».'}return 'Понял текст, но не уверен в команде. Попробуй: «Покажи незакрытые заявки», «Сколько заявок выполнено?» или «Создай заявку дом 1 квартира 12 — течёт кран». Изменения статусов можно подтвердить вручную в журнале.'}
+function startVoice(){if(voiceBusy)return;if(window.AndroidBridge?.startVoice){voiceBusy=true;$('voiceState').textContent='Слушаю…';window.AndroidBridge.startVoice();return}if(!('webkitSpeechRecognition'in window||'SpeechRecognition'in window)){toast('Голосовое распознавание недоступно. Введи команду текстом.');return}let R=window.SpeechRecognition||window.webkitSpeechRecognition,r=new R();r.lang='ru-RU';r.onresult=e=>{let t=e.results[0][0].transcript;$('aiInput').value=t;showScreen('ai');askAI()};r.onerror=()=>toast('Не удалось распознать речь');r.start()}
+window.onNativeVoiceResult=t=>{voiceBusy=false;$('voiceState').textContent='Готов слушать';if(t){showScreen('ai');$('aiInput').value=t;askAI()}else toast('Речь не распознана. Попробуй ещё раз или введи текстом')};
+function exportBackup(){let blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download='santex-backup-'+today()+'.json';a.click();URL.revokeObjectURL(u);toast('Копия сохранена')}
+function importBackup(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!x||!Array.isArray(x.jobs)||!Array.isArray(x.houses))throw 0;if(!confirm('Заменить текущие данные резервной копией?'))return;db={...db,...x};save();toast('Данные восстановлены')}catch(_){toast('Файл резервной копии повреждён')}};r.readAsText(f);e.target.value=''}
+function exportCSV(){let rows=[['Тип','Дом','Подъезд','Квартира','Телефон','Описание','Статус','Приоритет','Дата'],...db.jobs.map(j=>[j.type,j.house,j.entrance,j.apartment,j.phone,j.description,j.status,j.priority,j.created])];let csv='\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\n');let a=document.createElement('a'),u=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.href=u;a.download='santex-'+today()+'.csv';a.click();URL.revokeObjectURL(u)}
+function renderCalendar(){let d=$('calendarDate').value||today();$('calendarDate').value=d;$('calendarList').innerHTML=db.jobs.filter(j=>j.created?.slice(0,10)===d).map(jobCard).join('')||'<div class="empty">На эту дату заявок нет</div>'}
+function addInspection(){let t=prompt('Что осмотреть?');if(!t)return;db.inspections.unshift({id:uid(),title:t,date:today(),done:false});save();renderInspections()}
+function renderInspections(){$('inspectionList').innerHTML=db.inspections.map(i=>'<div class="item"><label><input type="checkbox" '+(i.done?'checked':'')+' onchange="toggleInspection(\''+i.id+'\')"> '+esc(i.title)+'</label><span class="small">'+i.date+'</span></div>').join('')||'<div class="empty">Плановых обходов пока нет</div>'}
+function toggleInspection(id){let x=db.inspections.find(i=>i.id===id);x.done=!x.done;save();renderInspections()}
+function addMaterial(){let n=prompt('Название материала');if(!n)return;let q=Number(prompt('Количество','1'));db.materials.push({id:uid(),name:n,count:q});save();renderMaterials()}
+function renderMaterials(){$('materialList').innerHTML=db.materials.map(m=>'<div class="item"><b>'+esc(m.name)+'</b><p>Остаток: '+m.count+'</p><button class="btn" onclick="changeMaterial(\''+m.id+'\')">Изменить остаток</button></div>').join('')||'<div class="empty">Склад пуст</div>'}
+function changeMaterial(id){let m=db.materials.find(x=>x.id===id),n=Number(prompt('Новое количество',m.count));if(Number.isFinite(n)){m.count=n;save();renderMaterials()}}
+function renderStats(){let total=db.jobs.length,done=db.jobs.filter(x=>x.status==='Выполнено').length,open=db.jobs.filter(x=>x.status==='Не выполнено').length,part=db.jobs.filter(x=>x.status==='Выполнено не полностью').length;$('statsContent').innerHTML='<h3>Всего заявок: '+total+'</h3><p>Выполнено: '+done+'</p><p>Не выполнено: '+open+'</p><p>Частично: '+part+'</p><p>Доля выполнения: '+(total?Math.round(done/total*100):0)+'%</p><p>Домов: '+db.houses.length+' · Подъездов: '+db.houses.reduce((n,h)=>n+h.entrances.length,0)+'</p><p>Аварийных: '+db.jobs.filter(x=>x.priority==='Аварийная').length+'</p>'}
+load();$('jobForm').addEventListener('submit',saveJob);renderAll();
+</script></body></html>
