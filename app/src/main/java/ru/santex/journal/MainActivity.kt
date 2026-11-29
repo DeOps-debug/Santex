@@ -88,6 +88,17 @@ class MainActivity : Activity() {
             } catch (_: Exception) { "" }
         }
 
+        @JavascriptInterface fun openMap(query: String) {
+            runOnUiThread {
+                try {
+                    val uri = android.net.Uri.parse("geo:0,0?q=" + android.net.Uri.encode(query))
+                    startActivity(Intent(Intent.ACTION_VIEW, uri))
+                } catch (_: Exception) {
+                    Toast.makeText(this@MainActivity, "Не найдено приложение карт", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
         @JavascriptInterface fun setOpenJobsCount(count: Int) {
             getSharedPreferences("santex_notifications", MODE_PRIVATE).edit().putInt("open_count", count.coerceAtLeast(0)).apply()
         }
