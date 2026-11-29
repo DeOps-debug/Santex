@@ -14,7 +14,8 @@ import java.util.Calendar
 class NotificationReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action == Intent.ACTION_BOOT_COMPLETED) {
-            schedule(context)
+            val prefs = context.getSharedPreferences("santex_notifications", Context.MODE_PRIVATE)
+            schedule(context, prefs.getInt("hour", 9), prefs.getInt("minute", 0))
             return
         }
         val prefs = context.getSharedPreferences("santex_notifications", Context.MODE_PRIVATE)
