@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -12,16 +13,25 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
-import java.util.Locale
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private var recognizer: SpeechRecognizer? = null
     private val requestAudio = 4102
+    private val requestNotifications = 4103
 
     @Suppress("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        NotificationReceiver.ensureChannel(this)
+        val prefs = getSharedPreferences("santex_notifications", MODE_PRIVATE)
+        if (prefs.getBoolean("enabled", true)) {
+            NotificationReceiver.schedule(this, prefs.getInt("hour", 9), prefs.getInt("minute", 0))
+        }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), requestNotifications)
+        }
+
         webView = WebView(this)
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
@@ -53,12 +63,32 @@ class MainActivity : Activity() {
                 }
             }
         }
+
         @JavascriptInterface fun startVoice() {
             runOnUiThread {
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), requestAudio)
                 } else startRecognition()
             }
+        }
+
+        @JavascriptInterface fun setOpenJobsCount(count: Int) {
+            getSharedPreferences("santex_notifications", MODE_PRIVATE).edit().putInt("open_count", count.coerceAtLeast(0)).apply()
+        }
+
+        @JavascriptInterface fun notifyEvent(title: String, message: String) {
+            runOnUiThread {
+                if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                    NotificationReceiver.show(this@MainActivity, title.take(80), message.take(240))
+                }
+            }
+        }
+
+        @JavascriptInterface fun setDailyReminder(enabled: Boolean, hour: Int, minute: Int) {
+            val prefs = getSharedPreferences("santex_notifications", MODE_PRIVATE)
+            prefs.edit().putBoolean("enabled", enabled).putInt("hour", hour.coerceIn(0, 23)).putInt("minute", minute.coerceIn(0, 59)).apply()
+            if (enabled) NotificationReceiver.schedule(this@MainActivity, hour, minute)
+            else NotificationReceiver.cancel(this@MainActivity)
         }
     }
 
@@ -106,6 +136,9 @@ class MainActivity : Activity() {
         if (requestCode == requestAudio) {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) startRecognition()
             else sendVoiceResult("")
+        } else if (requestCode == requestNotifications && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            val prefs = getSharedPreferences("santex_notifications", MODE_PRIVATE)
+            NotificationReceiver.schedule(this, prefs.getInt("hour", 9), prefs.getInt("minute", 0))
         }
     }
 
