@@ -40,6 +40,11 @@ jobs:
           Path("/tmp/santex-app.js").write_text("\\n".join(scripts), encoding="utf-8")
           PY
           node --check /tmp/santex-app.js
+      - name: Restore persistent debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: santex-debug-keystore-v1
       - name: Build debug APK
         run: gradle assembleDebug
       - name: Upload APK
