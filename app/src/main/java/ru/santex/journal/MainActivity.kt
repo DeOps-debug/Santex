@@ -24,6 +24,7 @@ class MainActivity : Activity() {
     private var recognizer: SpeechRecognizer? = null
     private val requestAudio = 4102
     private val requestNotifications = 4103
+    private val requestVoice = 4104
 
     @Suppress("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -120,42 +121,40 @@ class MainActivity : Activity() {
     }
 
     private fun startRecognition() {
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            sendVoiceResult("")
-            Toast.makeText(this, "Распознавание речи недоступно на устройстве", Toast.LENGTH_LONG).show()
-            return
-        }
+        // Use the Android speech UI: it shows the listening state and lets the user
+        // finish speaking before returning the recognized phrase.
         try {
-            recognizer?.destroy()
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this)
-            recognizer?.setRecognitionListener(object : android.speech.RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {}
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {}
-                override fun onError(error: Int) { sendVoiceResult("") }
-                override fun onResults(results: Bundle?) {
-                    val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                    sendVoiceResult(text)
-                }
-                override fun onPartialResults(partialResults: Bundle?) {}
-                override fun onEvent(eventType: Int, params: Bundle?) {}
-            })
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ru-RU")
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Скажите команду")
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                // Do not force offline mode: some Android speech providers immediately
+                // stop when an offline Russian model is not installed.
             }
-            recognizer?.startListening(intent)
-        } catch (_: Exception) { sendVoiceResult("") }
+            startActivityForResult(intent, requestVoice)
+        } catch (_: Exception) {
+            sendVoiceResult("")
+            Toast.makeText(this, "Не удалось открыть распознавание речи. Проверьте приложение Google и разрешение микрофона.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun sendVoiceResult(text: String) {
         val safe = org.json.JSONObject.quote(text)
         runOnUiThread { webView.evaluateJavascript("window.onNativeVoiceResult && window.onNativeVoiceResult($safe)", null) }
+    }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == requestVoice) {
+            val text = if (resultCode == RESULT_OK) {
+                data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            } else ""
+            sendVoiceResult(text)
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
