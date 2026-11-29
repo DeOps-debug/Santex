@@ -3,6 +3,10 @@ package ru.santex.journal
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.ContentValues
+import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
 import android.content.pm.PackageManager
 import android.os.Build
 import android.graphics.Bitmap
@@ -15,6 +19,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.ValueCallback
 import android.widget.Toast
 import org.json.JSONObject
 import org.vosk.Model
@@ -29,11 +34,15 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipInputStream
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
+    private var importFileCallback: ValueCallback<Array<Uri>>? = null
     private var voskModel: Model? = null
     private var voskRecognizer: Recognizer? = null
     private var speechService: SpeechService? = null
@@ -45,6 +54,7 @@ class MainActivity : Activity() {
     private val requestAudio = 4102
     private val requestNotifications = 4103
     private val requestVoice = 4104
+    private val requestImport = 4105
 
     @Suppress("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,7 +82,27 @@ class MainActivity : Activity() {
                 return false
             }
         }
-        webView.webChromeClient = WebChromeClient()
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                webView: WebView?,
+                callback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: WebChromeClient.FileChooserParams?
+            ): Boolean {
+                importFileCallback?.onReceiveValue(null)
+                importFileCallback = callback
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "application/json"
+                }
+                return try {
+                    startActivityForResult(intent, requestImport)
+                    true
+                } catch (_: Exception) {
+                    importFileCallback = null
+                    false
+                }
+            }
+        }
         webView.addJavascriptInterface(AppBridge(), "AndroidBridge")
         setContentView(webView)
         if (savedInstanceState == null) webView.loadUrl("file:///android_asset/index.html")
@@ -80,6 +110,31 @@ class MainActivity : Activity() {
     }
 
     inner class AppBridge {
+        @JavascriptInterface fun saveBackup(json: String) {
+            try {
+                val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+                val name = "santex-backup-$stamp.json"
+                if (Build.VERSION.SDK_INT >= 29) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, name)
+                        put(MediaStore.Downloads.MIME_TYPE, "application/json")
+                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    }
+                    val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: throw java.io.IOException("Не удалось создать файл в загрузках")
+                    contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                        ?: throw java.io.IOException("Не удалось записать резервную копию")
+                } else {
+                    val dir = File(getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "")
+                    if (!dir.exists()) dir.mkdirs()
+                    File(dir, name).writeText(json, Charsets.UTF_8)
+                }
+                runOnUiThread { Toast.makeText(this@MainActivity, "Резервная копия сохранена: Загрузки/$name", Toast.LENGTH_LONG).show() }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this@MainActivity, "Не удалось сохранить копию: \${e.message.orEmpty().take(100)}", Toast.LENGTH_LONG).show() }
+            }
+        }
+
         @JavascriptInterface fun dial(number: String) {
             runOnUiThread {
                 val clean = number.filter { it.isDigit() || it == '+' }
@@ -338,6 +393,16 @@ class MainActivity : Activity() {
     private fun sendVoiceResult(text: String) {
         val safe = org.json.JSONObject.quote(text)
         runOnUiThread { webView.evaluateJavascript("window.onNativeVoiceResult && window.onNativeVoiceResult($safe)", null) }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == requestImport) {
+            val callback = importFileCallback
+            importFileCallback = null
+            val selected = if (resultCode == RESULT_OK && data?.data != null) arrayOf(data.data!!) else null
+            callback?.onReceiveValue(selected)
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
