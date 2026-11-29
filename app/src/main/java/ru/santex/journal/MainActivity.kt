@@ -85,7 +85,7 @@ class MainActivity : Activity() {
                 val out = ByteArrayOutputStream()
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
                 Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-            } catch (_: Exception) { \"\" }
+            } catch (_: Exception) { "" }
         }
 
         @JavascriptInterface fun setOpenJobsCount(count: Int) {
