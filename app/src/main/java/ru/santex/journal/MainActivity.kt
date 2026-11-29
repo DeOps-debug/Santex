@@ -48,6 +48,8 @@ class MainActivity : Activity() {
     private var speechService: SpeechService? = null
     private var modelLoading = false
     private val voiceFinished = AtomicBoolean(true)
+    private val voiceLock = Any()
+    private var voiceSegments = ""
     private val modelExecutor = Executors.newSingleThreadExecutor()
     private val voskModelName = "vosk-model-small-ru-0.22"
     private val voskModelUrl = "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip"
@@ -150,6 +152,20 @@ class MainActivity : Activity() {
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), requestAudio)
                 } else startRecognition()
+            }
+        }
+
+        @JavascriptInterface fun stopVoice() {
+            runOnUiThread {
+                val service = speechService
+                if (service != null) {
+                    sendVoiceState("Завершаю распознавание…")
+                    try { service.stop() } catch (_: Exception) { finishVoskListening("") }
+                } else if (modelLoading) {
+                    sendVoiceState("Подготовка модели продолжается. Дождись завершения загрузки.")
+                } else {
+                    finishVoskListening("")
+                }
             }
         }
 
@@ -322,6 +338,7 @@ class MainActivity : Activity() {
         try {
             stopVoskService()
             voiceFinished.set(false)
+            synchronized(voiceLock) { voiceSegments = "" }
             val recognizer = Recognizer(model, 16000.0f)
             voskRecognizer = recognizer
             val service = SpeechService(recognizer, 16000.0f)
@@ -338,7 +355,14 @@ class MainActivity : Activity() {
 
                 override fun onResult(hypothesis: String?) {
                     val phrase = extractVoskText(hypothesis.orEmpty(), "text")
-                    if (phrase.isNotBlank()) finishVoskListening(phrase)
+                    if (phrase.isNotBlank()) {
+                        val combined = synchronized(voiceLock) {
+                            if (!voiceSegments.endsWith(phrase)) voiceSegments = (voiceSegments + " " + phrase).trim()
+                            voiceSegments
+                        }
+                        val safe = JSONObject.quote(combined)
+                        runOnUiThread { webView.evaluateJavascript("window.onNativeVoicePartial && window.onNativeVoicePartial($safe)", null) }
+                    }
                 }
 
                 override fun onFinalResult(hypothesis: String?) {
@@ -371,8 +395,17 @@ class MainActivity : Activity() {
 
     private fun finishVoskListening(phrase: String) {
         if (!voiceFinished.compareAndSet(false, true)) return
+        val complete = synchronized(voiceLock) {
+            val existing = voiceSegments.trim()
+            when {
+                phrase.isBlank() -> existing
+                existing.isBlank() -> phrase
+                existing.endsWith(phrase) || existing.contains(phrase) -> existing
+                else -> (existing + " " + phrase).trim()
+            }
+        }
         stopVoskService()
-        sendVoiceResult(phrase)
+        sendVoiceResult(complete)
     }
 
     private fun stopVoskService() {
