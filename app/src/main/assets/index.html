@@ -76,10 +76,76 @@ function renderContacts(){if(!$('contactList'))return;let q=($('contactSearch')?
 function runHouseAI(){let t=$('houseAiText').value;let m=t.match(/(?:дом\s*)?(\d+\w?)[\s\S]*?(\d+)\s*подъезд[а-яё]*[\s\S]*?(\d+)\s*(?:квартир[а-яё]*\s*)?(?:в\s*первом)?[\s\S]*?(\d+)\s*(?:квартир[а-яё]*)?[\s\S]*?(\d+)\s*(?:квартир[а-яё]*)?/i);let h=db.houses.find(x=>x.name.toLowerCase().includes((m?.[1]||'').toLowerCase()))||db.houses[0];if(!m){let nums=(t.match(/\d+/g)||[]).map(Number);if(nums.length<2){toast('Напиши, например: дом 1 — 3 подъезда по 20 квартир');return}let count=nums[0],flats=nums.slice(1);h=db.houses[0];h.entrances=Array.from({length:count},(_,i)=>({id:uid(),name:(i+1)+' подъезд',count:flats[i]||flats[flats.length-1]}));}else{let nums=(t.match(/\d+/g)||[]).map(Number);let count=nums[1],flats=nums.slice(2);h.entrances=Array.from({length:count},(_,i)=>({id:uid(),name:(i+1)+' подъезд',count:flats[i]||flats[flats.length-1]||40}))}save();$('houseAiText').value='';toast('Структура дома создана. Проверь количество квартир.')}
 function addChat(who,msg){let el=document.createElement('div');el.className='item';el.innerHTML='<b>'+esc(who)+'</b><p>'+esc(msg)+'</p>';$('chat').appendChild(el)}
 function askAI(){let t=$('aiInput').value.trim();if(!t)return;$('aiInput').value='';addChat('Ты',t);let reply=processCommand(t);addChat('Помощник',reply)}
-function processCommand(t){let s=t.toLowerCase();if(/покажи|найди|список/.test(s)&&/незакры|не выполн|открыт/.test(s)){let a=db.jobs.filter(j=>j.status!=='Выполнено');return a.length?'Найдено '+a.length+' незакрытых заявок. Перейди в раздел «Заявки». '+a.slice(0,5).map(addr).join('; '):'Незакрытых заявок нет.'}if(/сколько/.test(s)&&/заяв/.test(s))return 'Всего '+db.jobs.length+' заявок; выполнено '+db.jobs.filter(j=>j.status==='Выполнено').length+'; не выполнено '+db.jobs.filter(j=>j.status==='Не выполнено').length+'; частично '+db.jobs.filter(j=>j.status==='Выполнено не полностью').length+'.';let status=s.includes('не полностью')||s.includes('частично')?'Выполнено не полностью':s.includes('не выполнено')?'Не выполнено':s.includes('выполнено')?'Выполнено':null;let apt=(s.match(/квартир[аыуе]?(?:ы)?\s*(?:номер)?\s*(\d+)/)||s.match(/кв\.?\s*(\d+)/)||[])[1];let house=(s.match(/дом[аеу]?\s*([\w-]+)/)||[])[1];let matches=db.jobs.filter(j=>(!apt||j.apartment===apt)&&(!house||j.house.toLowerCase().includes(house)));if(status&&matches.length){matches[0].status=status;matches[0].updated=new Date().toISOString();save();return 'Статус заявки '+addr(matches[0])+' изменён на «'+status+'». Если это не та заявка, открой журнал и исправь вручную.'}if(/создай|добавь|новая заяв/.test(s)){let description=t.replace(/создай|добавь|новая заявка/ig,'').trim();newJob();if(apt)$('jobApartment').value=apt;if(house){let h=db.houses.find(x=>x.name.toLowerCase().includes(house));if(h){$('jobHouse').value=h.id;fillEntrances()}}$('jobDescription').value=description;return 'Открыл форму новой заявки. Проверь адрес и описание, затем нажми «Сохранить».'}if(/дом/.test(s)&&/подъезд/.test(s)){$('houseAiText').value=t;runHouseAI();return 'Попробовал создать подъезды и квартиры. Проверь структуру в разделе «Дома».'}return 'Понял текст, но не уверен в команде. Попробуй: «Покажи незакрытые заявки», «Сколько заявок выполнено?» или «Создай заявку дом 1 квартира 12 — течёт кран». Изменения статусов можно подтвердить вручную в журнале.'}
+function processCommand(t){
+const s=t.toLowerCase().replace(/ё/g,'е').trim();
+if(/^(отмени|удали|отключи)\s+(мне\s+)?(напоминание|уведомление)/i.test(s)){
+ const q=s.replace(/^(отмени|удали|отключи)\s+(мне\s+)?(напоминание|уведомление)/i,'').trim();
+ const a=(db.reminders||[]).filter(r=>r.active!==false&&r.at>Date.now()&&(!q||r.message.toLowerCase().includes(q)));
+ if(a.length===1){cancelReminder(a[0].id);return 'Напоминание отменено.'}
+ if(a.length>1)return 'Нашёл несколько напоминаний: '+a.map(r=>r.message+' ('+new Date(r.at).toLocaleString('ru-RU')+')').join('; ')+'. Уточни, какое отменить.';
+ return 'Активное напоминание не найдено.';
+}
+if(/напомни|напоминан|уведомлен/.test(s)){
+ const at=parseReminderDateTime(t);
+ if(!at)return 'Не разобрал дату или время. Пример: «Напомни завтра в 14:30 отключить стояк» или «Напомни 3 декабря в 9:00 проверить подвал».';
+ const message=commandReminderText(t).replace(/^(мне\s*)?(что\s*)?/i,'').replace(/^на\s+/i,'').trim()||'Запланированное дело';
+ if(!addReminder(message,at))return 'Не удалось создать напоминание: дата должна быть в будущем.';
+ return 'Готово. Напомню: «'+message+'» — '+new Date(at).toLocaleString('ru-RU')+'.';
+}
+if(/сколько/.test(s)&&/заяв/.test(s))return 'Всего '+db.jobs.length+' заявок; выполнено '+db.jobs.filter(j=>j.status==='Выполнено').length+'; не выполнено '+db.jobs.filter(j=>j.status==='Не выполнено').length+'; частично '+db.jobs.filter(j=>j.status==='Выполнено не полностью').length+'.';
+if(/открой|перейди|покажи/.test(s)){
+ if(/незакры|не выполн|открыт/.test(s)){const a=db.jobs.filter(j=>j.status!=='Выполнено');showScreen('jobs');return a.length?'Открыл журнал. Незакрытых заявок: '+a.length+'. '+a.slice(0,8).map(j=>addr(j)+' — '+j.description).join('; '):'Незакрытых заявок нет.'}
+ if(/дом/.test(s)){showScreen('houses');return 'Открыл раздел домов.'}
+ if(/календар/.test(s)){showScreen('calendar');return 'Открыл календарь.'}
+ if(/материал|склад/.test(s)){showScreen('materials');return 'Открыл склад материалов.'}
+ if(/уведом|напомин/.test(s)){showScreen('notifications');return 'Открыл напоминания.'}
+ if(/заяв/.test(s)){showScreen('jobs');return 'Открыл журнал заявок.'}
+ if(/контакт|телефон|жител/.test(s)){showScreen('search');return 'Открыл поиск контактов.'}
+}
+if(/(добавь|создай)\s+дом/.test(s)){
+ const name=t.replace(/.*?(добавь|создай)\s+дом/i,'').trim();
+ if(!name)return 'Назови дом, например: «Добавь дом Ленина 10».';
+ if(db.houses.some(h=>h.name.toLowerCase()===name.toLowerCase()))return 'Такой дом уже есть.';
+ db.houses.push({id:uid(),name,floors:10,entrances:[]});save();return 'Добавил дом «'+name+'».';
+}
+if(/создай|добавь|новая заяв|оформи заяв/.test(s)){
+ const apt=(s.match(/(?:квартир[аыуе]?|кв\.?)\s*(?:номер\s*)?(\d+)/)||[])[1];
+ const hm=s.match(/дом\s*([\w-]+)/),houseToken=hm?.[1];
+ const house=houseToken?db.houses.find(h=>h.name.toLowerCase().replace(/дом/g,'').trim().includes(houseToken)):null;
+ const entranceToken=(s.match(/подъезд\s*(\d+)/)||[])[1];
+ let desc=t.replace(/^(пожалуйста\s*)?(создай|добавь|оформи|новая заявка)\s*/i,'')
+  .replace(/дом\s*[\w-]+/i,'').replace(/(?:квартира|кв\.?)\s*(?:номер\s*)?\d+/i,'')
+  .replace(/подъезд\s*\d+/i,'').replace(/[—–:,-]/g,' ').replace(/\s+/g,' ').trim();
+ if(house&&apt&&desc){
+  const ent=entranceToken?house.entrances.find(e=>e.name.toLowerCase().includes(entranceToken)):house.entrances.find(e=>Number(apt)>=(e.start||1)&&Number(apt)<=(e.end||e.start+e.count-1));
+  if(!ent)return 'Дом найден, но подъезд для квартиры '+apt+' не определён. Проверь схему дома.';
+  const j={id:uid(),type:'house',house:house.name,houseId:house.id,entrance:ent.name,entranceId:ent.id,apartment:String(apt),phone:'',description:desc,status:'Не выполнено',priority:/авари|сроч/.test(s)?'Аварийная':'Обычная',category:'Сантехника',created:new Date().toISOString(),updated:new Date().toISOString(),comment:'',materials:'',checklist:[]};
+  db.jobs.unshift(j);db.history.unshift({at:j.created,jobId:j.id,action:'Создана заявка голосовой командой',status:j.status});save();notifyUser('Новая заявка',addr(j)+' — '+desc);
+  return 'Заявка создана: '+addr(j)+'. Описание: '+desc+'.';
+ }
+ newJob();
+ if(house){$('jobHouse').value=house.id;fillEntrances();if(apt){const e=house.entrances.find(x=>Number(apt)>=(x.start||1)&&Number(apt)<=(x.end||x.start+x.count-1));if(e){$('jobEntrance').value=e.id;fillApartments();$('jobApartment').value=apt}}}
+ $('jobDescription').value=desc;
+ return 'Открыл форму заявки. Не хватило адреса или описания для безопасного автоматического сохранения. Проверь поля и нажми «Сохранить».';
+}
+const status=s.includes('не полностью')||s.includes('частично')?'Выполнено не полностью':
+ (/не выполнено|оставь открытой/.test(s)?'Не выполнено':(/выполн|закрой|готова/.test(s)?'Выполнено':null));
+if(status&&/(заяв|квартир|кв\.|дом|статус|отметь|поставь|закрой)/.test(s)){
+ const apt=(s.match(/(?:квартир[аыуе]?|кв\.?)\s*(?:номер\s*)?(\d+)/)||[])[1];
+ const hm=s.match(/дом\s*([\w-]+)/),ht=hm?.[1],house=ht?db.houses.find(h=>h.name.toLowerCase().replace(/дом/g,'').trim().includes(ht)):null;
+ let candidates=db.jobs.filter(j=>(!apt||j.apartment===apt)&&(!house||j.houseId===house.id)&&j.status!==status);
+ const words=s.replace(/не полностью|частично|не выполнено|выполнено|отметь|поставь|статус|заявку|заявка|заявки|квартиру|квартира|кв\.?|дом|подъезд|\d+/g,' ').trim().split(/\s+/).filter(w=>w.length>2&&!['как','для','это','там','заявку'].includes(w));
+ if(words.length)candidates=candidates.filter(j=>words.some(w=>(j.description+' '+j.comment).toLowerCase().includes(w)));
+ if(candidates.length===1){const j=candidates[0];if(status==='Выполнено'){changeStatus(j.id,status);return 'Статус изменён: '+addr(j)+' — '+status+'.'}if(!confirm('Изменить статус заявки '+addr(j)+' на «'+status+'»?'))return 'Изменение отменено.';changeStatus(j.id,status);return 'Статус изменён: '+addr(j)+' — '+status+'.'}
+ if(candidates.length>1)return 'Нашёл '+candidates.length+' подходящих заявок. Не буду менять наугад. Уточни дом, квартиру или описание.';
+ return 'Подходящая заявка не найдена. Проверь адрес и текущий статус.';
+}
+if(/покажи|найди|список/.test(s)&&/заяв/.test(s)){showScreen('jobs');return 'Открыл журнал заявок. Используй поиск и фильтр для уточнения.'}
+return 'Команду пока не удалось однозначно понять. Я не буду менять данные наугад. Примеры: «Создай заявку дом 2 квартира 25 — течёт кран», «Отметь заявку дом 2 квартира 25 выполнено», «Напомни завтра в 14:30 отключить стояк», «Отмени напоминание отключить стояк», «Открой календарь».';
+}
 function dialPhone(number){if(window.AndroidBridge?.dial){window.AndroidBridge.dial(String(number||''));return}const clean=String(number||'').replace(/[^+\\d]/g,'');if(clean)location.href='tel:'+clean}
 function startVoice(){if(voiceBusy)return;if(window.AndroidBridge?.startVoice){voiceBusy=true;$('voiceState').textContent='Слушаю…';window.AndroidBridge.startVoice();return}if(!('webkitSpeechRecognition'in window||'SpeechRecognition'in window)){toast('Голосовое распознавание недоступно. Введи команду текстом.');return}let R=window.SpeechRecognition||window.webkitSpeechRecognition,r=new R();r.lang='ru-RU';r.onresult=e=>{let t=e.results[0][0].transcript;$('aiInput').value=t;showScreen('ai');askAI()};r.onerror=()=>toast('Не удалось распознать речь');r.start()}
-window.onNativeVoiceResult=t=>{voiceBusy=false;$('voiceState').textContent='Готов слушать';if(t){showScreen('ai');$('aiInput').value=t;askAI()}else toast('Речь не распознана. Попробуй ещё раз или введи текстом')};
+window.onNativeVoiceState=s=>{$('voiceState').textContent=s};window.onNativeVoicePartial=t=>{$('voiceState').textContent='Распознано: '+t};window.onNativeVoiceResult=t=>{voiceBusy=false;$('voiceState').textContent='Готов слушать';if(t){showScreen('ai');$('aiInput').value=t;askAI()}else toast('Речь не распознана. Проверь разрешение микрофона и доступность русского распознавания')};
 function exportBackup(){let blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download='santex-backup-'+today()+'.json';a.click();URL.revokeObjectURL(u);toast('Копия сохранена')}
 function importBackup(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!x||!Array.isArray(x.jobs)||!Array.isArray(x.houses))throw 0;if(!confirm('Заменить текущие данные резервной копией?'))return;db={...db,...x};save();toast('Данные восстановлены')}catch(_){toast('Файл резервной копии повреждён')}};r.readAsText(f);e.target.value=''}
 function exportCSV(){let rows=[['Тип','Дом','Подъезд','Квартира','Телефон','Описание','Статус','Приоритет','Дата'],...db.jobs.map(j=>[j.type,j.house,j.entrance,j.apartment,j.phone,j.description,j.status,j.priority,j.created])];let csv='\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\n');let a=document.createElement('a'),u=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.href=u;a.download='santex-'+today()+'.csv';a.click();URL.revokeObjectURL(u)}
