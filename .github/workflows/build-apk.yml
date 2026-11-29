@@ -41,12 +41,22 @@ jobs:
           PY
           node --check /tmp/santex-app.js
       - name: Restore persistent debug signing key
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ~/.android/debug.keystore
           key: santex-debug-keystore-v1
       - name: Build debug APK
         run: gradle assembleDebug
+      - name: Check and save persistent signing key
+        run: |
+          echo "HOME=$HOME"
+          ls -la "$HOME/.android" || true
+          test -f "$HOME/.android/debug.keystore" || find "$HOME" -maxdepth 4 -type f -name '*.keystore' -print
+      - name: Save persistent debug signing key
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: santex-debug-keystore-v1
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
