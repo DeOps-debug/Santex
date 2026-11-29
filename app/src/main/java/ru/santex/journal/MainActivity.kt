@@ -11,17 +11,37 @@ import java.io.ByteArrayOutputStream
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import android.os.Bundle
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import org.json.JSONObject
+import org.vosk.Model
+import org.vosk.Recognizer
+import org.vosk.android.RecognitionListener
+import org.vosk.android.SpeechService
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.zip.ZipInputStream
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
-    private var recognizer: SpeechRecognizer? = null
+    private var voskModel: Model? = null
+    private var voskRecognizer: Recognizer? = null
+    private var speechService: SpeechService? = null
+    private var modelLoading = false
+    private val voiceFinished = AtomicBoolean(true)
+    private val modelExecutor = Executors.newSingleThreadExecutor()
+    private val voskModelName = "vosk-model-small-ru-0.22"
+    private val voskModelUrl = "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip"
     private val requestAudio = 4102
     private val requestNotifications = 4103
     private val requestVoice = 4104
@@ -130,57 +150,184 @@ class MainActivity : Activity() {
     }
 
     private fun startRecognition() {
-        try {
-            recognizer?.destroy()
-            val onDevice = Build.VERSION.SDK_INT >= 33 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
-            recognizer = if (onDevice) {
-                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
-            } else {
-                SpeechRecognizer.createSpeechRecognizer(this)
-            }
-            recognizer?.setRecognitionListener(object : android.speech.RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) = sendVoiceState("Слушаю…")
-                override fun onBeginningOfSpeech() = sendVoiceState("Говорите…")
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() = sendVoiceState("Обрабатываю речь…")
-                override fun onError(error: Int) {
-                    sendVoiceState("Не удалось распознать речь")
+        if (voskModel != null) {
+            startVoskListening()
+            return
+        }
+        if (modelLoading) {
+            sendVoiceState("Подготавливаю русскую модель распознавания…")
+            return
+        }
+        modelLoading = true
+        sendVoiceState("Первый запуск: загружаю русскую модель Vosk (около 45 МБ). После загрузки интернет не нужен.")
+        modelExecutor.execute {
+            try {
+                val modelDir = File(filesDir, voskModelName)
+                val modelConfig = File(modelDir, "conf/model.conf")
+                if (!modelConfig.exists()) {
+                    modelDir.deleteRecursively()
+                    val archive = File(filesDir, "$voskModelName.zip")
+                    downloadVoskModel(archive)
+                    unpackVoskModel(archive, modelDir)
+                    archive.delete()
+                }
+                val loaded = Model(modelDir.absolutePath)
+                runOnUiThread {
+                    voskModel = loaded
+                    modelLoading = false
+                    sendVoiceState("Русская офлайн-модель готова. Слушаю…")
+                    startVoskListening()
+                }
+            } catch (e: Exception) {
+                modelLoading = false
+                runOnUiThread {
+                    sendVoiceState("Не удалось подготовить офлайн-распознавание")
                     sendVoiceResult("")
-                    recognizer?.destroy()
-                    recognizer = null
+                    Toast.makeText(this, "Не удалось загрузить модель Vosk. Проверь интернет и свободное место (нужно около 150 МБ). \${e.message.orEmpty().take(100)}", Toast.LENGTH_LONG).show()
                 }
-                override fun onResults(results: Bundle?) {
-                    val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                    sendVoiceResult(phrase)
-                    recognizer?.destroy()
-                    recognizer = null
+            }
+        }
+    }
+
+    private fun downloadVoskModel(target: File) {
+        val connection = (URL(voskModelUrl).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 30000
+            readTimeout = 60000
+            instanceFollowRedirects = true
+            requestMethod = "GET"
+        }
+        try {
+            connection.connect()
+            if (connection.responseCode !in 200..299) throw java.io.IOException("HTTP \${connection.responseCode}")
+            val total = connection.contentLengthLong
+            var received = 0L
+            var lastPercent = -1
+            BufferedInputStream(connection.inputStream).use { input ->
+                BufferedOutputStream(FileOutputStream(target)).use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        received += count
+                        if (total > 0) {
+                            val percent = (received * 100 / total).toInt()
+                            if (percent >= lastPercent + 5) {
+                                lastPercent = percent
+                                runOnUiThread { sendVoiceState("Загружаю офлайн-модель Vosk: $percent%") }
+                            }
+                        }
+                    }
+                    output.flush()
                 }
-                override fun onPartialResults(partialResults: Bundle?) {
-                    val phrase = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+            }
+            if (target.length() < 5_000_000L) throw java.io.IOException("Загруженный файл слишком маленький")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun unpackVoskModel(archive: File, targetDir: File) {
+        targetDir.mkdirs()
+        val root = targetDir.canonicalFile
+        ZipInputStream(BufferedInputStream(FileInputStream(archive))).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                val normalized = entry.name.replace('\\\\', '/')
+                val relative = if (normalized.startsWith("$voskModelName/")) normalized.removePrefix("$voskModelName/") else normalized
+                if (relative.isNotBlank()) {
+                    val output = File(targetDir, relative).canonicalFile
+                    if (!output.path.startsWith(root.path + File.separator) && output != root) {
+                        throw java.io.IOException("Недопустимый путь внутри архива")
+                    }
+                    if (entry.isDirectory) output.mkdirs()
+                    else {
+                        output.parentFile?.mkdirs()
+                        FileOutputStream(output).use { stream ->
+                            val buffer = ByteArray(16 * 1024)
+                            while (true) {
+                                val count = zip.read(buffer)
+                                if (count < 0) break
+                                stream.write(buffer, 0, count)
+                            }
+                        }
+                    }
+                }
+                zip.closeEntry()
+            }
+        }
+        if (!File(targetDir, "conf/model.conf").isFile) throw java.io.IOException("В архиве не найдена модель Vosk")
+    }
+
+    private fun startVoskListening() {
+        val model = voskModel ?: run {
+            sendVoiceResult("")
+            return
+        }
+        try {
+            stopVoskService()
+            voiceFinished.set(false)
+            val recognizer = Recognizer(model, 16000.0f)
+            voskRecognizer = recognizer
+            val service = SpeechService(recognizer, 16000.0f)
+            speechService = service
+            sendVoiceState("Слушаю вас офлайн…")
+            service.startListening(object : RecognitionListener {
+                override fun onPartialResult(hypothesis: String?) {
+                    val phrase = extractVoskText(hypothesis.orEmpty(), "partial")
                     if (phrase.isNotBlank()) {
-                        val safe = org.json.JSONObject.quote(phrase)
+                        val safe = JSONObject.quote(phrase)
                         runOnUiThread { webView.evaluateJavascript("window.onNativeVoicePartial && window.onNativeVoicePartial($safe)", null) }
                     }
                 }
-                override fun onEvent(eventType: Int, params: Bundle?) {}
+
+                override fun onResult(hypothesis: String?) {
+                    val phrase = extractVoskText(hypothesis.orEmpty(), "text")
+                    if (phrase.isNotBlank()) finishVoskListening(phrase)
+                }
+
+                override fun onFinalResult(hypothesis: String?) {
+                    val phrase = extractVoskText(hypothesis.orEmpty(), "text")
+                    finishVoskListening(phrase)
+                }
+
+                override fun onError(e: Exception?) {
+                    finishVoskListening("")
+                    runOnUiThread {
+                        Toast.makeText(this@MainActivity, "Ошибка микрофона: \${e?.message.orEmpty().take(100)}", Toast.LENGTH_LONG).show()
+                    }
+                }
+
+                override fun onTimeout() {
+                    finishVoskListening("")
+                }
             })
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ru-RU")
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                if (onDevice) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            }
-            sendVoiceState(if (onDevice) "Запуск офлайн-распознавания…" else "Запуск распознавания…")
-            recognizer?.startListening(intent)
-        } catch (_: Exception) {
-            recognizer?.destroy()
-            recognizer = null
+        } catch (e: Exception) {
+            stopVoskService()
+            voiceFinished.set(true)
             sendVoiceResult("")
-            Toast.makeText(this, "Распознавание речи недоступно на этом устройстве.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Не удалось запустить микрофон: \${e.message.orEmpty().take(100)}", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun extractVoskText(json: String, key: String): String {
+        return try { JSONObject(json).optString(key, "").trim() } catch (_: Exception) { "" }
+    }
+
+    private fun finishVoskListening(phrase: String) {
+        if (!voiceFinished.compareAndSet(false, true)) return
+        stopVoskService()
+        sendVoiceResult(phrase)
+    }
+
+    private fun stopVoskService() {
+        val service = speechService
+        speechService = null
+        try { service?.stop() } catch (_: Exception) {}
+        try { service?.shutdown() } catch (_: Exception) {}
+        val recognizer = voskRecognizer
+        voskRecognizer = null
+        try { recognizer?.close() } catch (_: Exception) {}
     }
 
     private fun sendVoiceState(state: String) {
@@ -210,7 +357,10 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        recognizer?.destroy()
+        stopVoskService()
+        try { voskModel?.close() } catch (_: Exception) {}
+        voskModel = null
+        modelExecutor.shutdownNow()
         super.onDestroy()
     }
 
