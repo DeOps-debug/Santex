@@ -128,17 +128,33 @@ function detectJobCategory(description){
  return 'Другое';
 }
 function parseBatchJobGroups(text){
- const raw=String(text||'').trim(),matches=[...raw.matchAll(/дом\\s*([0-9a-zа-яё-]+)/gi)];
- if(!matches.length)return null;
+ const raw=String(text||'').trim().replace(/ё/g,'е');
+ const houseMatches=[...raw.matchAll(/дом\s*([0-9a-zа-я-]+)/gi)];
+ if(!houseMatches.length)return null;
  const groups=[];
- for(let i=0;i<matches.length;i++){
-  const m=matches[i],end=i+1<matches.length?matches[i+1].index:raw.length,segment=raw.slice(m.index,end);
-  const am=segment.match(/(?:квартир(?:ы|у|а)?|кв\\.?)\\s*(?:№|номер)?\\s*(\\d+(?:\\s*(?:,|;|и)\\s*\\d+)*)/i);
-  if(!am)return null;
-  const apartments=[...am[1].matchAll(/\\d+/g)].map(x=>String(Number(x[0])));
+ for(let i=0;i<houseMatches.length;i++){
+  const m=houseMatches[i],end=i+1<houseMatches.length?houseMatches[i+1].index:raw.length;
+  const segment=raw.slice(m.index,end);
+  const marker=/(?:кв(?:\.|артир(?:а|ы|у)?)?|\bквартир(?:а|ы|у)?\b)\s*(?:№|номер)?\s*/i.exec(segment);
+  if(!marker)return null;
+  const tail=segment.slice(marker.index+marker[0].length);
+  const listMatch=/^(\d+(?:\s*(?:-|–|—|,|;|и)\s*\d+)*)/i.exec(tail);
+  if(!listMatch)return null;
+  const apartments=[];
+  const tokens=listMatch[1].match(/\d+|[-–—,;и]/g)||[];
+  for(let k=0;k<tokens.length;k++){
+   if(/^\d+$/.test(tokens[k])){
+    const first=Number(tokens[k]);
+    if(tokens[k+1]&&/^[-–—]$/.test(tokens[k+1])&&tokens[k+2]&&/^\d+$/.test(tokens[k+2])){
+     const last=Number(tokens[k+2]);
+     if(last<first||last-first>499)return {error:'Некорректный диапазон квартир: '+first+'-'+last+'.'};
+     for(let n=first;n<=last;n++)apartments.push(String(n));
+     k+=2;
+    }else apartments.push(String(first));
+   }
+  }
   if(!apartments.length)return null;
-  let description=segment.replace(/^дом\\s*[0-9a-zа-яё-]+/i,'').replace(/(?:квартир(?:ы|у|а)?|кв\\.?)\\s*(?:№|номер)?\\s*\\d+(?:\\s*(?:,|;|и)\\s*\\d+)*/i,'');
-  description=description.replace(/^(?:\\s*[,;—–:-]?\\s*)/,'').replace(/[;,]+/g,' ').replace(/\\s+/g,' ').trim();
+  let description=tail.slice(listMatch[0].length).replace(/^[\s,;—–:-]+/,'').replace(/\s+/g,' ').trim();
   groups.push({houseToken:m[1],apartments:[...new Set(apartments)],description});
  }
  return groups;
@@ -286,34 +302,44 @@ if(/удали заявку|удалить заявку/.test(s)){
  const j=matches[0];if(!confirm('Точно удалить заявку '+addr(j)+' — '+j.description+'?'))return 'Удаление отменено.';
  db.jobs=db.jobs.filter(x=>x.id!==j.id);db.history.unshift({at:new Date().toISOString(),jobId:j.id,action:'Заявка удалена'});save();return 'Заявка удалена.';
 }
-if(/создай|добавь|новая заяв|оформи заяв/.test(s)){
+if(/(?:создай|добавь|оформи|сформируй).{0,30}заявк/.test(s)){
  const groups=parseBatchJobGroups(t);
- if(groups){
+ if(groups?.error)return groups.error;
+ if(groups&&groups.length){
   const prepared=[];
   for(const g of groups){
-   const token=String(g.houseToken||'').toLowerCase().replace(/ё/g,'е');
-   const house=db.houses.find(h=>String(h.name||'').toLowerCase().replace(/ё/g,'е').replace(/^дом\\s*/,'').trim()===token);
-   if(!house)return 'Не нашёл дом «'+g.houseToken+'». Проверь название дома в разделе «Дома». Заявки не создавались.';
-   if(!Array.isArray(house.entrances)||!house.entrances.length)return 'У дома «'+house.name+'» не настроены подъезды. Сначала добавь структуру дома. Заявки не создавались.';
+   const token=String(g.houseToken||'').toLowerCase().replace(/ё/g,'е').trim();
+   const house=db.houses.find(h=>{
+    const name=String(h.name||'').toLowerCase().replace(/ё/g,'е').trim();
+    const short=name.replace(/^дом\s*/,'').trim();
+    return short===token||name===('дом '+token)||short.startsWith(token+' ')||short.startsWith(token+',');
+   });
+   if(!house)return 'Не нашёл дом «'+g.houseToken+'». Проверь название дома в разделе «Дома». Ни одной заявки не создано.';
+   if(!Array.isArray(house.entrances)||!house.entrances.length)return 'У дома «'+house.name+'» не настроены подъезды. Ни одной заявки не создано.';
    for(const apt of g.apartments){
-    const ent=house.entrances.find(e=>Number(apt)>=Number(e.start||1)&&Number(apt)<=Number(e.end||((e.start||1)+(e.count||1)-1)));
-    if(!ent)return 'Для квартиры '+apt+' в доме «'+house.name+'» не удалось определить подъезд. Проверь диапазоны квартир. Заявки не создавались.';
-    prepared.push({house,ent,apt,description:g.description||'Неисправность не указана — требуется уточнение'});
+    const ent=house.entrances.find(e=>{
+     const first=Number(e.start||1),last=Number(e.end||(first+Number(e.count||1)-1));
+     return Number(apt)>=first&&Number(apt)<=last;
+    });
+    if(!ent)return 'Квартира '+apt+' в доме «'+house.name+'» не входит ни в один настроенный диапазон подъездов. Ни одной заявки не создано.';
+    prepared.push({house,ent,apt,description:g.description||'Прогнать отопление'});
    }
   }
   const now=new Date().toISOString(),created=[];
   for(const x of prepared){
    const category=detectJobCategory(x.description);
    const j={id:uid(),type:'house',house:x.house.name,houseId:x.house.id,entrance:x.ent.name,entranceId:x.ent.id,apartment:String(x.apt),phone:'',description:x.description,status:'Не выполнено',priority:/авари|сроч/.test((t+' '+x.description).toLowerCase())?'Аварийная':'Обычная',category,created:now,updated:now,comment:'',materials:'',checklist:[]};
-   db.jobs.unshift(j);db.history.unshift({at:now,jobId:j.id,action:'Создана заявка через голосового помощника',status:j.status});created.push(j);
+   db.jobs.unshift(j);
+   db.history.unshift({at:now,jobId:j.id,action:'Создана заявка через помощника',status:j.status});
+   created.push(j);
   }
   save();
   created.forEach(j=>notifyUser('Новая заявка',addr(j)+' — '+j.description));
-  const summary=created.map(j=>addr(j)).join('; ');
-  return 'Готово! Создал '+created.length+' '+(created.length===1?'заявку':'заявок')+': '+summary+'. Подъезды определены автоматически по диапазонам квартир.';
+  return 'Готово! Автоматически создано заявок: '+created.length+'. '+created.map(j=>addr(j)).join('; ')+'. Подъезды выбраны по схеме дома.';
  }
+ if(/заявк/.test(s)&&/дом/.test(s))return 'Не удалось разобрать список квартир. Пример: «Создай заявки дом 2а кв 1, 2, 3, 4, 77, 44, 65, 155 — надо прогнать отопление» или «дом 2а кв 1-158 прогнать отопление».';
  newJob();
- return 'Не смог разобрать адрес. Напиши, например: «Создай заявки дом 2а кв 28, 88, 155 отопление».';
+ return 'Открыл форму новой заявки.';
 }
 const status=s.includes('не полностью')||s.includes('частично')?'Выполнено не полностью':
  (/не выполнено|оставь открытой/.test(s)?'Не выполнено':(/выполн|закрой|готова/.test(s)?'Выполнено':null));
