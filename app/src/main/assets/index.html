@@ -177,6 +177,42 @@ if(/открой|перейди|покажи/.test(s)){
 if(/дом/.test(s)&&/подъезд/.test(s)&&/(создай|добавь|сделай|сформируй)/.test(s)){
  $('houseAiText').value=t;runHouseAI();return 'Обработал структуру подъездов. Открой раздел «Дома» и проверь количество квартир.';
 }
+if(/(переименуй|измени название)\s+дом/.test(s)){
+ const m=t.match(/дом\s*([0-9a-zа-яё-]+).*?\s+в\s+(.+)$/i),h=m?db.houses.find(x=>x.name.toLowerCase().replace(/дом/g,'').trim().includes(m[1].toLowerCase())):null;
+ if(!h||!m[2]?.trim())return 'Пример: «Переименуй дом 2 в Дом на Ленина 10».';
+ const old=h.name;h.name=m[2].trim();db.jobs.forEach(j=>{if(j.houseId===h.id||j.house===old)j.house=h.name});db.history.unshift({at:new Date().toISOString(),action:'Дом переименован: '+old+' → '+h.name});save();return 'Дом переименован в «'+h.name+'».';
+}
+if(/(измени|укажи|поставь)\s+адрес\s+дома/.test(s)){
+ const m=t.match(/дом\s*([0-9a-zа-яё-]+).*?\s+на\s+(.+)$/i),h=m?db.houses.find(x=>x.name.toLowerCase().replace(/дом/g,'').trim().includes(m[1].toLowerCase())):null;
+ if(!h||!m[2]?.trim())return 'Пример: «Измени адрес дома 2 на Челябинск, улица Ленина 10».';
+ h.address=m[2].trim();save();return 'Адрес дома «'+h.name+'» сохранён: '+h.address+'.';
+}
+if(/(переименуй|измени название)\s+подъезд/.test(s)){
+ const n=(s.match(/подъезд\s*(\d+)/)||[])[1],hm=s.match(/дом\s*([0-9a-zа-яё-]+)/i),h=hm?db.houses.find(x=>x.name.toLowerCase().replace(/дом/g,'').trim().includes(hm[1].toLowerCase())):null,m=t.match(/\s+в\s+(.+)$/i);
+ if(!h||!n||!m)return 'Пример: «Переименуй подъезд 1 дома 2 в Центральный».';
+ const e=h.entrances.find(x=>x.name.toLowerCase().includes(n+' подъезд')||x.name.toLowerCase()===n);if(!e)return 'Подъезд не найден.';
+ const old=e.name;e.name=m[1].trim();db.jobs.filter(j=>j.entranceId===e.id).forEach(j=>j.entrance=e.name);db.history.unshift({at:new Date().toISOString(),action:'Переименован подъезд '+old+' в доме '+h.name});save();return 'Подъезд переименован в «'+e.name+'».';
+}
+if(/(измени|поменяй|исправь)\s+заявк/.test(s)&&/описани|текст/.test(s)){
+ const hm=s.match(/дом\s*([0-9a-zа-яё-]+)/i),apt=(s.match(/(?:квартир[аыуе]?|кв\.?)\s*(\d+)/)||[])[1],m=t.match(/(?:описание|текст)\s+(?:на|:)\s*(.+)$/i),h=hm?db.houses.find(x=>x.name.toLowerCase().replace(/дом/g,'').trim().includes(hm[1].toLowerCase())):null;
+ const rows=db.jobs.filter(j=>(!h||j.houseId===h.id)&&(!apt||j.apartment===apt)&&j.status!=='Выполнено');
+ if(rows.length!==1)return rows.length?'Нашёл несколько заявок. Уточни квартиру или дом.':'Заявка не найдена.';
+ if(!m?.[1]?.trim())return 'Укажи новый текст: «Измени заявку дом 2 квартира 25 описание на Течёт кран».';
+ if(!confirm('Заменить описание заявки '+addr(rows[0])+'?'))return 'Изменение отменено.';
+ rows[0].description=m[1].trim();rows[0].updated=new Date().toISOString();db.history.unshift({at:rows[0].updated,jobId:rows[0].id,action:'Изменено описание заявки'});save();return 'Описание заявки обновлено.';
+}
+if(/(спиши|израсходуй|уменьши запас)/.test(s)&&/материал|склад|шт/.test(s)){
+ const m=t.match(/(?:спиши|израсходуй|уменьши запас)\s+(.+?)\s+(\d+)\s*(?:шт|штук)?$/i);if(!m)return 'Пример: «Спиши материал кран шаровой 2 шт».';
+ const item=db.materials.find(x=>x.name.toLowerCase()===m[1].trim().toLowerCase()),qty=Number(m[2]);if(!item)return 'Такого материала нет на складе.';
+ if(item.count<qty)return 'Недостаточно остатка: сейчас '+item.count+'.';if(!confirm('Списать '+qty+' шт. материала «'+item.name+'»?'))return 'Списание отменено.';
+ item.count-=qty;db.history.unshift({at:new Date().toISOString(),action:'Списано со склада: '+item.name+' — '+qty});save();return 'Списано '+qty+' шт. «'+item.name+'». Остаток: '+item.count+'.';
+}
+if(/каждый день|ежедневно/.test(s)&&/напомин|уведом/.test(s)){
+ if(/отключи|выключи|отмени/.test(s)){try{window.AndroidBridge?.setDailyReminder(false,9,0)}catch(e){}localStorage.setItem('santex_notifications',JSON.stringify({enabled:false,time:'09:00'}));return 'Ежедневное напоминание отключено.';}
+ const tm=t.match(/(?:в|к)\s*(\d{1,2})(?::(\d{2}))?/i);if(!tm)return 'Укажи время: «Каждый день напоминай о заявках в 9:00».';
+ const hh=Math.min(23,Math.max(0,Number(tm[1]))),mm=Math.min(59,Math.max(0,Number(tm[2]||0))),time=String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0');
+ localStorage.setItem('santex_notifications',JSON.stringify({enabled:true,time}));try{window.AndroidBridge?.setDailyReminder(true,hh,mm)}catch(e){}return 'Ежедневное напоминание включено на '+time+'.';
+}
 if(/(добавь|создай)\s+дом/.test(s)){
  const name=t.replace(/.*?(добавь|создай)\s+дом/i,'').trim();
  if(!name)return 'Назови дом, например: «Добавь дом Ленина 10».';
