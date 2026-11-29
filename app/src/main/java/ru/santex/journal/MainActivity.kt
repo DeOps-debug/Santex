@@ -1,13 +1,23 @@
 package ru.santex.journal
 
+import android.Manifest
 import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
+import java.util.Locale
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
+    private var recognizer: SpeechRecognizer? = null
+    private val requestAudio = 4102
 
     @Suppress("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -16,19 +26,89 @@ class MainActivity : Activity() {
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.allowFileAccess = true
+        webView.settings.allowContentAccess = true
         webView.webViewClient = WebViewClient()
         webView.webChromeClient = WebChromeClient()
+        webView.addJavascriptInterface(AppBridge(), "AndroidBridge")
         setContentView(webView)
-        if (savedInstanceState == null) {
-            webView.loadUrl("file:///android_asset/index.html")
-        } else {
-            webView.restoreState(savedInstanceState)
+        if (savedInstanceState == null) webView.loadUrl("file:///android_asset/index.html")
+        else webView.restoreState(savedInstanceState)
+    }
+
+    inner class AppBridge {
+        @JavascriptInterface fun dial(number: String) {
+            runOnUiThread {
+                val clean = number.filter { it.isDigit() || it == '+' }
+                if (clean.isNotBlank()) {
+                    try { startActivity(Intent(Intent.ACTION_DIAL).setData(android.net.Uri.parse("tel:$clean"))) }
+                    catch (_: Exception) { Toast.makeText(this@MainActivity, "Не удалось открыть звонилку", Toast.LENGTH_SHORT).show() }
+                }
+            }
+        }
+        @JavascriptInterface fun startVoice() {
+            runOnUiThread {
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), requestAudio)
+                } else startRecognition()
+            }
+        }
+    }
+
+    private fun startRecognition() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            sendVoiceResult("")
+            Toast.makeText(this, "Распознавание речи недоступно на устройстве", Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            recognizer?.destroy()
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            recognizer?.setRecognitionListener(object : android.speech.RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {}
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onError(error: Int) { sendVoiceResult("") }
+                override fun onResults(results: Bundle?) {
+                    val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                    sendVoiceResult(text)
+                }
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ru-RU")
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            }
+            recognizer?.startListening(intent)
+        } catch (_: Exception) { sendVoiceResult("") }
+    }
+
+    private fun sendVoiceResult(text: String) {
+        val safe = org.json.JSONObject.quote(text)
+        runOnUiThread { webView.evaluateJavascript("window.onNativeVoiceResult && window.onNativeVoiceResult($safe)", null) }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == requestAudio) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) startRecognition()
+            else sendVoiceResult("")
         }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         webView.saveState(outState)
         super.onSaveInstanceState(outState)
+    }
+
+    override fun onDestroy() {
+        recognizer?.destroy()
+        super.onDestroy()
     }
 
     @Deprecated("Deprecated in Android API")
