@@ -62,11 +62,30 @@ function editJob(id){let j=db.jobs.find(x=>x.id===id);if(!j)return;newJob(j.type
 function changeStatus(id,s){let j=db.jobs.find(x=>x.id===id);if(!j)return;if(s==='Выполнено'&&!confirm('Подтвердить полное выполнение заявки '+addr(j)+'?'))return;j.status=s;j.updated=new Date().toISOString();db.history.unshift({at:j.updated,jobId:id,action:'Статус изменён',status:s});if(s==='Выполнено'&&j.repeatEvery>0&&!j.repeatGeneratedAt){const due=new Date();due.setDate(due.getDate()+j.repeatEvery);const next={...j,id:uid(),status:'Не выполнено',created:due.toISOString(),updated:new Date().toISOString(),dueDate:due.toISOString().slice(0,10),repeatGeneratedAt:null};j.repeatGeneratedAt=j.updated;db.jobs.unshift(next);db.history.unshift({at:j.updated,jobId:next.id,action:'Создана повторная заявка на '+next.dueDate,status:next.status})}save();notifyUser('Изменён статус заявки',addr(j)+' — '+s);toast('Статус: '+s)}
 function renderHouses(){$('houseList').innerHTML=db.houses.map(h=>'<button class="house" onclick="openHouse(\''+h.id+'\')"><strong>⌂ '+esc(h.name)+'</strong><small>'+(h.floors||10)+' этажей · '+h.entrances.length+' подъезда · '+h.entrances.reduce((n,e)=>n+e.count,0)+' квартир</small></button>').join('')||'<div class="empty">Добавьте первый дом</div>'}
 function addHouse(){let n=prompt('Название или адрес дома:');if(!n)return;db.houses.push({id:uid(),name:n,floors:10,entrances:[]});save();toast('Дом добавлен')}
-function openHouse(id){currentHouse=id;let h=db.houses.find(x=>x.id===id);$('buildingContent').innerHTML='<h2 style="margin-top:14px">'+esc(h.name)+'</h2><p class="sub">Добавляй подъезды и количество квартир — схему можно менять в любое время.</p><div class="card"><label>Адрес дома для карты</label><input id="houseAddress" value="'+esc(h.address||'')+'" placeholder="Улица, дом, город"><div class="actions" style="margin-top:8px"><button class="btn primary" onclick="saveHouseAddress(\''+h.id+'\')">Сохранить адрес</button><button class="btn" onclick="openHouseMap(\''+h.id+'\')">Открыть карту</button></div></div><button class="btn primary" onclick="addEntrance()">＋ Добавить подъезд</button><div id="entranceCards" class="list" style="margin-top:12px">'+h.entrances.map(e=>'<div class="item"><div class="itemhead"><b>'+esc(e.name)+'</b><span class="pill">кв. '+(e.start||1)+'–'+(e.end||e.start+e.count-1)+' · '+e.count+'</span></div><div class="actions"><button class="btn" onclick="openEntrance(\''+e.id+'\')">Квартиры</button><button class="btn" onclick="editEntrance(\''+e.id+'\')">Изменить</button></div></div>').join('')+'</div>';showScreen('building')}
+function openHouse(id){currentHouse=id;let h=db.houses.find(x=>x.id===id);$('buildingContent').innerHTML='<h2 style="margin-top:14px">'+esc(h.name)+'</h2><div class="actions" style="margin-bottom:10px"><button class="btn red" onclick="deleteHouse(\''+h.id+'\')">Удалить дом</button></div><p class="sub">Добавляй подъезды и количество квартир — схему можно менять в любое время.</p><div class="card"><label>Адрес дома для карты</label><input id="houseAddress" value="'+esc(h.address||'')+'" placeholder="Улица, дом, город"><div class="actions" style="margin-top:8px"><button class="btn primary" onclick="saveHouseAddress(\''+h.id+'\')">Сохранить адрес</button><button class="btn" onclick="openHouseMap(\''+h.id+'\')">Открыть карту</button></div></div><button class="btn primary" onclick="addEntrance()">＋ Добавить подъезд</button><div id="entranceCards" class="list" style="margin-top:12px">'+h.entrances.map(e=>'<div class="item"><div class="itemhead"><b>'+esc(e.name)+'</b><span class="pill">кв. '+(e.start||1)+'–'+(e.end||e.start+e.count-1)+' · '+e.count+'</span></div><div class="actions"><button class="btn" onclick="openEntrance(\''+e.id+'\')">Квартиры</button><button class="btn" onclick="editEntrance(\''+e.id+'\')">Изменить</button><button class="btn red" onclick="deleteEntrance(\''+h.id+'\',\''+e.id+'\')">Удалить</button></div></div>').join('')+'</div>';showScreen('building')}
 function saveHouseAddress(id){const h=db.houses.find(x=>x.id===id);if(!h)return;h.address=$('houseAddress').value.trim();save();toast('Адрес сохранён')}
 function openHouseMap(id){const h=db.houses.find(x=>x.id===id);if(!h?.address){toast('Сначала укажи адрес дома');return}try{window.AndroidBridge?.openMap(h.address)}catch(e){toast('Не удалось открыть карту')}}
 function addEntrance(){let h=db.houses.find(x=>x.id===currentHouse);let name=prompt('Номер или название подъезда:');if(!name)return;let count=Number(prompt('Сколько квартир в подъезде?','40'));if(!Number.isInteger(count)||count<1||count>500){toast('Укажи число от 1 до 500');return}let start=h.entrances.length?Math.max(...h.entrances.map(x=>x.end||((x.start||1)+x.count-1)))+1:1;h.entrances.push({id:uid(),name:/подъезд/i.test(name)?name:name+' подъезд',start,end:start+count-1,count});save();openHouse(h.id)}
 function editEntrance(id){let h=db.houses.find(x=>x.id===currentHouse),e=h.entrances.find(x=>x.id===id);let n=prompt('Название подъезда',e.name);if(n===null)return;let c=Number(prompt('Количество квартир',e.count));if(!Number.isInteger(c)||c<1||c>500)return;e.name=n;e.count=c;e.end=e.start+c-1;save();openHouse(h.id)}
+
+function deleteHouse(id){
+ const h=db.houses.find(x=>x.id===id);if(!h)return false;
+ const linked=db.jobs.filter(j=>j.houseId===id||j.house===h.name).length;
+ if(!confirm('УДАЛИТЬ ДОМ «'+h.name+'»? Будут удалены '+h.entrances.length+' подъездов и '+linked+' связанных заявок/контактов. Это нельзя отменить. Перед удалением сделай резервную копию JSON.'))return false;
+ db.jobs=db.jobs.filter(j=>j.houseId!==id&&j.house!==h.name);
+ db.houses=db.houses.filter(x=>x.id!==id);
+ db.history.unshift({at:new Date().toISOString(),action:'Удалён дом '+h.name+' вместе с '+linked+' заявками'});
+ currentHouse=null;save();showScreen('houses');toast('Дом удалён');return true;
+}
+function deleteEntrance(hid,eid){
+ const h=db.houses.find(x=>x.id===hid),e=h?.entrances.find(x=>x.id===eid);if(!h||!e)return false;
+ const linked=db.jobs.filter(j=>j.houseId===hid&&j.entranceId===eid).length;
+ if(!confirm('Удалить «'+e.name+'» в доме «'+h.name+'»? Будут удалены '+linked+' связанных заявок/контактов. Это нельзя отменить.'))return false;
+ db.jobs=db.jobs.filter(j=>!(j.houseId===hid&&j.entranceId===eid));
+ h.entrances=h.entrances.filter(x=>x.id!==eid);
+ db.history.unshift({at:new Date().toISOString(),action:'Удалён '+e.name+' в доме '+h.name+' вместе с '+linked+' заявками'});
+ save();openHouse(hid);toast('Подъезд удалён');return true;
+}
 function openEntrance(id){let h=db.houses.find(x=>x.id===currentHouse),e=h.entrances.find(x=>x.id===id);let j=db.jobs.filter(x=>x.houseId===h.id&&x.entranceId===id);$('buildingContent').innerHTML='<button class="btn" onclick="openHouse(\''+h.id+'\')">← Подъезды</button><h2 style="margin-top:14px">'+esc(h.name)+' · '+esc(e.name)+'</h2><p class="sub">Выбери квартиру, чтобы посмотреть заявки и телефон жильца.</p><div class="aptgrid">'+Array.from({length:e.count},(_,i)=>{let n=String((e.start||1)+i),jobs=j.filter(x=>x.apartment===n),s=jobs.some(x=>x.status==='Не выполнено')?'open':jobs.some(x=>x.status==='Выполнено не полностью')?'partial':jobs.length?'done':'';return '<button class="apt '+s+'" onclick="openApartment(\''+h.id+'\',\''+id+'\',\''+n+'\')">'+n+'<small>'+floorFor(e,i)+' этаж · '+(jobs.length?jobs.length+' заяв.':'—')+'</small></button>'}).join('')+'</div>'}
 function openApartment(hid,eid,n){currentApartment={hid,eid,n};let h=db.houses.find(x=>x.id===hid),e=h.entrances.find(x=>x.id===eid),jobs=db.jobs.filter(x=>x.houseId===hid&&x.entranceId===eid&&x.apartment===n),phone=jobs.find(x=>x.phone)?.phone||'';$('buildingContent').innerHTML='<button class="btn" onclick="openEntrance(\''+eid+'\')">← Квартиры</button><h2 style="margin-top:14px">'+esc(h.name)+' · '+esc(e.name)+' · кв. '+n+'</h2><div class="card"><button class="btn" onclick="showApartmentQr()">▦ QR-код квартиры</button><label style="margin-top:10px">Телефон жильца</label><input id="residentPhone" type="tel" value="'+esc(phone)+'" placeholder="+7..."><button class="btn primary" style="width:100%;margin-top:8px" onclick="saveResidentPhone(\''+hid+'\',\''+eid+'\',\''+n+'\')">Сохранить телефон</button>'+(phone?'<a class="call" style="display:block;text-align:center;margin-top:8px" href="tel:'+esc(phone.replace(/[^+\d]/g,''))+'">☎ Позвонить жильцу</a>':'')+'</div><button class="btn primary" onclick="newAddressJob(\''+hid+'\',\''+eid+'\',\''+n+'\')">＋ Новая заявка по квартире</button><div class="list" style="margin-top:12px">'+jobs.map(jobCard).join('')+'</div>'}
 function showApartmentQr(){if(!currentApartment)return;const a=currentApartment,h=db.houses.find(x=>x.id===a.hid),e=h?.entrances.find(x=>x.id===a.eid);const payload=JSON.stringify({app:'Santex',house:h?.name,entrance:e?.name,apartment:a.n});let png='';try{png=window.AndroidBridge?.generateQr(payload)||''}catch(err){}if(!png){toast('QR-код доступен в установленном APK');return}const old=document.getElementById('qrCard');if(old)old.remove();$('buildingContent').insertAdjacentHTML('beforeend','<div class="card" id="qrCard"><h3>QR-код · '+esc(h.name)+' · '+esc(e.name)+' · кв. '+esc(a.n)+'</h3><img alt="QR квартиры" style="display:block;width:220px;max-width:100%;margin:auto;background:white;padding:8px;border-radius:12px" src="data:image/png;base64,'+png+'"><p class="small">Код содержит адрес квартиры для быстрого поиска в журнале.</p></div>')}
@@ -95,6 +114,42 @@ function addChat(who,msg){let el=document.createElement('div');el.className='ite
 function askAI(){let t=$('aiInput').value.trim();if(!t)return;$('aiInput').value='';addChat('Ты',t);let reply=processCommand(t);addChat('Помощник',reply)}
 function processCommand(t){
 const s=t.toLowerCase().replace(/ё/g,'е').trim();
+if(/удали|удалить|убери/.test(s)&&/подъезд/.test(s)){
+ const n=(s.match(/подъезд\s*(\d+)/)||[])[1],hm=s.match(/дом\s*([0-9a-zа-яё-]+)/i),token=hm?.[1]?.toLowerCase();
+ const h=token?db.houses.find(x=>x.name.toLowerCase().replace(/дом/g,'').trim().includes(token)):db.houses.find(x=>x.id===currentHouse);
+ if(!h)return 'Не нашёл дом. Укажи номер: «Удали подъезд 2 в доме 2».';
+ const e=n?h.entrances.find(x=>x.name.toLowerCase().includes(n+' подъезд')||x.name.toLowerCase()===n):null;
+ if(!e)return 'Не нашёл подъезд. Проверь его номер.';
+ return deleteEntrance(h.id,e.id)?'Подъезд и связанные с ним заявки удалены после подтверждения.':'Удаление отменено.';
+}
+if(/удали|удалить|убери/.test(s)&&/дом/.test(s)){
+ const hm=s.match(/дом\s*([0-9a-zа-яё-]+)/i),token=hm?.[1]?.toLowerCase();
+ const h=token?db.houses.find(x=>x.name.toLowerCase().replace(/дом/g,'').trim().includes(token)):null;
+ if(!h)return 'Не нашёл дом. Укажи его номер или название.';
+ return deleteHouse(h.id)?'Дом и связанные данные удалены после подтверждения.':'Удаление отменено.';
+}
+if(/сделай резервную копию|экспортируй данные|сохрани резервную копию/.test(s)){exportBackup();return 'Открыл сохранение резервной копии. Сохрани JSON-файл в загрузки или облако.'}
+if(/восстанови резервную копию|импортируй данные/.test(s)){document.getElementById('importFile').click();return 'Выбери JSON-файл резервной копии.'}
+if(/открой дом|покажи дом/.test(s)){
+ const hm=s.match(/дом\s*([0-9a-zа-яё-]+)/i),token=hm?.[1]?.toLowerCase();
+ const h=token?db.houses.find(x=>x.name.toLowerCase().replace(/дом/g,'').trim().includes(token)):null;
+ if(!h)return 'Дом не найден. Уточни номер или название.';
+ openHouse(h.id);return 'Открыл дом «'+h.name+'».';
+}
+if(/(измени|поменяй|установи|добавь)\s+телефон/.test(s)){
+ const hm=s.match(/дом\s*([0-9a-zа-яё-]+)/i),apt=(s.match(/(?:квартир[аыуе]?|кв\.?)\s*(\d+)/)||[])[1],pm=t.match(/(?:на|номер)\s*([+0-9()\-\s]{6,})$/i);
+ const h=hm?db.houses.find(x=>x.name.toLowerCase().replace(/дом/g,'').trim().includes(hm[1].toLowerCase())):null;
+ if(!h||!apt||!pm)return 'Пример команды: «Поменяй телефон дом 2 квартира 25 на +7 900 123-45-67».';
+ const e=h.entrances.find(x=>Number(apt)>=(x.start||1)&&Number(apt)<=(x.end||x.start+x.count-1));
+ if(!e)return 'Не смог определить подъезд этой квартиры.';
+ const phone=pm[1].replace(/\s+/g,'').trim();
+ const rows=db.jobs.filter(j=>j.houseId===h.id&&j.entranceId===e.id&&j.apartment===apt);
+ if(rows.length)rows.forEach(j=>{j.phone=phone;j.updated=new Date().toISOString()});
+ else db.jobs.unshift({id:uid(),type:'house',houseId:h.id,house:h.name,entranceId:e.id,entrance:e.name,apartment:apt,phone,description:'Контакт жильца',status:'Выполнено',priority:'Плановая',category:'Контакт',created:new Date().toISOString(),updated:new Date().toISOString(),comment:'',materials:'',checklist:[]});
+ db.history.unshift({at:new Date().toISOString(),action:'Обновлён телефон: '+h.name+', кв. '+apt});save();
+ return 'Телефон для '+h.name+', '+e.name+', квартира '+apt+' сохранён.';
+}
+
 if(/^(отмени|удали|отключи)\s+(мне\s+)?(напоминание|уведомление)/i.test(s)){
  const q=s.replace(/^(отмени|удали|отключи)\s+(мне\s+)?(напоминание|уведомление)/i,'').trim();
  const a=(db.reminders||[]).filter(r=>r.active!==false&&r.at>Date.now()&&(!q||r.message.toLowerCase().includes(q)));
