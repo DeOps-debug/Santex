@@ -109,7 +109,7 @@ if(/(добавь|создай)\s+дом/.test(s)){
  db.houses.push({id:uid(),name,floors:10,entrances:[]});save();return 'Добавил дом «'+name+'».';
 }
 if(/найди телефон|телефон жильца|контакт жильца/.test(s)){
- const apt=(s.match(/(?:квартир[аыуе]?|кв\.?)\s*(\d+)/)||[])[1],hm=s.match(/дом\s*([\w-]+)/),ht=hm?.[1],house=ht?db.houses.find(h=>h.name.toLowerCase().replace(/дом/g,'').trim().includes(ht)):null;
+ const apt=(s.match(/(?:квартир[аыуе]?|кв\.?)\s*(\d+)/)||[])[1],hm=s.match(/дом\s*([0-9a-zа-яё-]+)/i),ht=hm?.[1],house=ht?db.houses.find(h=>h.name.toLowerCase().replace(/дом/g,'').trim().includes(ht)):null;
  const found=db.jobs.filter(j=>j.phone&&(!apt||j.apartment===apt)&&(!house||j.houseId===house.id));
  const uniq=[...new Map(found.map(j=>[j.phone,j])).values()];
  if(uniq.length===1)return 'Телефон жильца, '+addr(uniq[0])+': '+uniq[0].phone+'.';
@@ -127,7 +127,7 @@ if(/добавь материал|пополнить склад/.test(s)){
  let item=db.materials.find(x=>x.name.toLowerCase()===name.toLowerCase());if(item)item.count=Number(item.count||0)+qty;else db.materials.push({id:uid(),name,count:qty});save();return 'Склад обновлён: '+name+' — '+(item?item.count:qty)+' шт.';
 }
 if(/удали заявку|удалить заявку/.test(s)){
- const apt=(s.match(/(?:квартир[аыуе]?|кв\.?)\s*(\d+)/)||[])[1],hm=s.match(/дом\s*([\w-]+)/),house=hm?db.houses.find(h=>h.name.toLowerCase().replace(/дом/g,'').trim().includes(hm[1])):null;
+ const apt=(s.match(/(?:квартир[аыуе]?|кв\.?)\s*(\d+)/)||[])[1],hm=s.match(/дом\s*([0-9a-zа-яё-]+)/i),house=hm?db.houses.find(h=>h.name.toLowerCase().replace(/дом/g,'').trim().includes(hm[1])):null;
  let matches=db.jobs.filter(j=>(!apt||j.apartment===apt)&&(!house||j.houseId===house.id));
  if(matches.length!==1)return matches.length?'Найдено несколько заявок. Уточни дом и квартиру, чтобы я не удалил лишнее.':'Заявка не найдена.';
  const j=matches[0];if(!confirm('Точно удалить заявку '+addr(j)+' — '+j.description+'?'))return 'Удаление отменено.';
@@ -135,7 +135,7 @@ if(/удали заявку|удалить заявку/.test(s)){
 }
 if(/создай|добавь|новая заяв|оформи заяв/.test(s)){
  const apt=(s.match(/(?:квартир[аыуе]?|кв\.?)\s*(?:номер\s*)?(\d+)/)||[])[1];
- const hm=s.match(/дом\s*([\w-]+)/),houseToken=hm?.[1];
+ const hm=s.match(/дом\s*([0-9a-zа-яё-]+)/i),houseToken=hm?.[1];
  const house=houseToken?db.houses.find(h=>h.name.toLowerCase().replace(/дом/g,'').trim().includes(houseToken)):null;
  const entranceToken=(s.match(/подъезд\s*(\d+)/)||[])[1];
  let desc=t.replace(/^(пожалуйста\s*)?(создай|добавь|оформи|новая заявка)\s*/i,'')
@@ -157,7 +157,7 @@ const status=s.includes('не полностью')||s.includes('частично
  (/не выполнено|оставь открытой/.test(s)?'Не выполнено':(/выполн|закрой|готова/.test(s)?'Выполнено':null));
 if(status&&/(заяв|квартир|кв\.|дом|статус|отметь|поставь|закрой)/.test(s)){
  const apt=(s.match(/(?:квартир[аыуе]?|кв\.?)\s*(?:номер\s*)?(\d+)/)||[])[1];
- const hm=s.match(/дом\s*([\w-]+)/),ht=hm?.[1],house=ht?db.houses.find(h=>h.name.toLowerCase().replace(/дом/g,'').trim().includes(ht)):null;
+ const hm=s.match(/дом\s*([0-9a-zа-яё-]+)/i),ht=hm?.[1],house=ht?db.houses.find(h=>h.name.toLowerCase().replace(/дом/g,'').trim().includes(ht)):null;
  let candidates=db.jobs.filter(j=>(!apt||j.apartment===apt)&&(!house||j.houseId===house.id)&&j.status!==status);
  const words=s.replace(/не полностью|частично|не выполнено|выполнено|отметь|поставь|статус|заявку|заявка|заявки|квартиру|квартира|кв\.?|дом|подъезд|\d+/g,' ').trim().split(/\s+/).filter(w=>w.length>2&&!['как','для','это','там','заявку'].includes(w));
  if(words.length)candidates=candidates.filter(j=>words.some(w=>(j.description+' '+j.comment).toLowerCase().includes(w)));
@@ -195,9 +195,9 @@ else if(/сегодня/.test(raw)){foundDate=true}
 else if((m=raw.match(/(?:^|\s)(\d{1,2})[.\/-](\d{1,2})(?:[.\/-](\d{2,4}))?(?:\s|$)/))){let y=m[3]?Number(m[3]):now.getFullYear();if(y<100)y+=2000;d=new Date(y,Number(m[2])-1,Number(m[1]),d.getHours(),d.getMinutes());if(!m[3]&&d<now)d.setFullYear(y+1);foundDate=true}
 else{const months=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];for(let i=0;i<months.length;i++){const re=new RegExp('(?:^|\\s)(\\d{1,2})\\s*'+months[i]+'(?:\\s+(\\d{4}))?','i');const z=raw.match(re);if(z){let y=z[2]?Number(z[2]):now.getFullYear();d=new Date(y,i,Number(z[1]),d.getHours(),d.getMinutes());if(d<now&&!z[2])d.setFullYear(y+1);foundDate=true;break}}}
 const weekdays={'воскресенье':0,'понедельник':1,'вторник':2,'среду':3,'среда':3,'четверг':4,'пятницу':5,'пятница':5,'субботу':6,'суббота':6};if(!foundDate){for(const [w,n] of Object.entries(weekdays)){if(raw.includes(w)){let add=(n-now.getDay()+7)%7;if(add===0)add=7;d.setDate(d.getDate()+add);foundDate=true;break}}}
-let timeFound=false;const tm=raw.match(/\b(?:в|к)\s*(\d{1,2})(?::(\d{2}))?\b/);if(tm){d.setHours(Number(tm[1]),Number(tm[2]||0),0,0);timeFound=true}else{const tm2=raw.match(/\b(\d{1,2}):(\d{2})\b/);if(tm2){d.setHours(Number(tm2[1]),Number(tm2[2]),0,0);timeFound=true}}
+let timeFound=false;const tm=raw.match(/(?:^|\s)(?:в|к)\s*(\d{1,2})(?::(\d{2}))?(?=\s|$)/);if(tm){d.setHours(Number(tm[1]),Number(tm[2]||0),0,0);timeFound=true}else{const tm2=raw.match(/\b(\d{1,2}):(\d{2})\b/);if(tm2){d.setHours(Number(tm2[1]),Number(tm2[2]),0,0);timeFound=true}}
 if(!foundDate&&!timeFound)return null;if(timeFound&&!foundDate&&d<=now)d.setDate(d.getDate()+1);if(foundDate&&!timeFound&&!relative)d.setHours(9,0,0,0);return d.getTime()>now.getTime()?d.getTime():null}
-function commandReminderText(text){return text.replace(/^(пожалуйста\s*)?(напомни|напомнить|создай напоминание|поставь напоминание|сделай уведомление|уведоми меня)\s*/i,'').replace(/через\s+\d+\s*(минут\w*|час\w*|дн\w*|недел\w*)/ig,'').replace(/послезавтра|завтра|сегодня/ig,'').replace(/\b\d{1,2}[.\/-]\d{1,2}([.\/-]\d{2,4})?\b/g,'').replace(/\b\d{1,2}\s*(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)\b/ig,'').replace(/\b(в|к)\s*\d{1,2}(:\d{2})?\b/ig,'').replace(/\b\d{1,2}:\d{2}\b/g,'').replace(/\s+/g,' ').trim()}
+function commandReminderText(text){return text.replace(/^(пожалуйста\s*)?(напомни|напомнить|создай напоминание|поставь напоминание|сделай уведомление|уведоми меня)\s*/i,'').replace(/через\s+\d+\s*(минут[а-я]*|час[а-я]*|дн[а-я]*|недел[а-я]*)/ig,'').replace(/послезавтра|завтра|сегодня/ig,'').replace(/\b\d{1,2}[.\/-]\d{1,2}([.\/-]\d{2,4})?\b/g,'').replace(/(?:^|\s)\d{1,2}\s*(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)(?=\s|$)/ig,'').replace(/(?:^|\s)(в|к)\s*\d{1,2}(?::\d{2})?(?=\s|$)/ig,'').replace(/\b\d{1,2}:\d{2}\b/g,'').replace(/\s+/g,' ').trim()}
 function renderStats(){let total=db.jobs.length,done=db.jobs.filter(x=>x.status==='Выполнено').length,open=db.jobs.filter(x=>x.status==='Не выполнено').length,part=db.jobs.filter(x=>x.status==='Выполнено не полностью').length;$('statsContent').innerHTML='<h3>Всего заявок: '+total+'</h3><p>Выполнено: '+done+'</p><p>Не выполнено: '+open+'</p><p>Частично: '+part+'</p><p>Доля выполнения: '+(total?Math.round(done/total*100):0)+'%</p><p>Домов: '+db.houses.length+' · Подъездов: '+db.houses.reduce((n,h)=>n+h.entrances.length,0)+'</p><p>Аварийных: '+db.jobs.filter(x=>x.priority==='Аварийная').length+'</p>'}
 load();$('jobForm').addEventListener('submit',saveJob);renderAll();syncNativeState();(db.reminders||[]).filter(r=>r.active!==false&&r.at>Date.now()).forEach(r=>{try{window.AndroidBridge?.scheduleReminder(r.id,'Напоминание сантехнику',r.message,r.at)}catch(e){}});try{const v=JSON.parse(localStorage.getItem('santex_notifications')||'{"enabled":true,"time":"09:00"}');window.AndroidBridge?.setDailyReminder(v.enabled!==false,Number((v.time||'09:00').split(':')[0]),Number((v.time||'09:00').split(':')[1]))}catch(e){}
 </script></body></html>
