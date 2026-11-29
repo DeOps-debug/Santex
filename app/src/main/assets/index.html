@@ -11,7 +11,7 @@
  <div class="section-title"><div><h2>Рабочий стол</h2><div class="sub" id="today"></div></div><button class="btn primary" onclick="newJob()">＋ Заявка</button></div>
  <div class="stats"><div class="stat"><b id="sTotal">0</b><span>Всего заявок</span></div><div class="stat green"><b id="sDone">0</b><span>Выполнено</span></div><div class="stat red"><b id="sOpen">0</b><span>Не выполнено</span></div><div class="stat"><b id="sPart">0</b><span>Частично</span></div></div>
  <div class="card"><h3>Быстрые действия</h3><div class="grid"><button class="primary" onclick="newJob()">＋ Новая заявка</button><button onclick="newJob(true)">＋ Отдельная заявка</button><button onclick="showScreen('houses')">⌂ Дома</button><button onclick="showScreen('search')">⌕ Найти телефон</button></div></div>
- <div class="card"><h3>Голосовой помощник</h3><p class="sub">Нажми микрофон и произнеси команду. ИИ-команды обрабатываются на телефоне.</p><div style="display:flex;align-items:center;gap:14px"><button class="mic" onclick="startVoice()">🎙</button><button class="btn red" id="stopVoiceButton" style="display:none" onclick="stopVoice()">Стоп</button><div><b id="voiceState">Готов слушать</b><div class="small">Можно также вводить команды текстом в разделе ИИ.</div></div></div></div>
+ <div class="card"><h3>Голосовой помощник</h3><p class="sub">Нажми микрофон и произнеси команду. ИИ-команды обрабатываются на телефоне.</p><div style="display:flex;align-items:center;gap:14px"><button class="mic" id="micButtonHome" onclick="toggleVoice()" aria-label="Включить или выключить микрофон">🎙</button><div><b id="voiceState">Готов слушать</b><div class="small">Можно также вводить команды текстом в разделе ИИ.</div></div></div></div>
  <div class="section-title"><h3>Последние заявки</h3><button class="btn" onclick="showScreen('jobs')">Все</button></div><div id="recentJobs" class="list"></div>
 </section>
 <section id="houses" class="screen"><div class="section-title"><div><h2>Мои дома</h2><div class="sub">Дома можно заполнять постепенно</div></div><button class="btn primary" onclick="addHouse()">＋ Дом</button></div><div id="houseList" class="house-grid"></div><div class="card" style="margin-top:12px"><h3>Добавить структуру через ИИ</h3><p class="sub">Например: «Для дома 1 создай 3 подъезда: 20, 25 и 18 квартир».</p><textarea id="houseAiText" placeholder="Напиши, сколько подъездов и квартир..."></textarea><button class="btn primary" style="width:100%;margin-top:8px" onclick="runHouseAI()">Создать структуру</button></div></section>
@@ -28,7 +28,7 @@
 <div class="field"><label>Чек-лист (каждый пункт с новой строки)</label><textarea id="jobChecklist" placeholder="Перекрыть воду&#10;Заменить деталь&#10;Проверить герметичность"></textarea></div>
 <div class="actions"><button class="btn primary" type="submit">Сохранить</button><button class="btn" type="button" onclick="showScreen('jobs')">Отмена</button></div></form></section>
 <section id="search" class="screen"><h2>Поиск квартиры и телефона</h2><p class="sub">Найди жильца по дому, квартире или номеру телефона.</p><input id="contactSearch" placeholder="Дом, квартира, телефон..." oninput="renderContacts()"><div id="contactList" class="list" style="margin-top:12px"></div></section>
-<section id="ai" class="screen"><h2>ИИ-помощник</h2><p class="sub">Локальный помощник без интернета: понимает команды для заявок, статусов, поиска, домов и контактов.</p><div class="card"><div id="chat" class="list"><div class="item">Привет! Например: «Создай заявку дом 1 квартира 25 течёт кран» или «Покажи незакрытые заявки».</div></div><div class="field"><textarea id="aiInput" placeholder="Напиши команду..."></textarea></div><div class="actions"><button class="btn primary" onclick="askAI()">Отправить</button><button class="btn" onclick="startVoice()">🎙 Голос</button></div></div></section>
+<section id="ai" class="screen"><h2>ИИ-помощник</h2><p class="sub">Локальный помощник без интернета: понимает команды для заявок, статусов, поиска, домов и контактов.</p><div class="card"><div id="chat" class="list"><div class="item">Привет! Например: «Создай заявку дом 1 квартира 25 течёт кран» или «Покажи незакрытые заявки».</div></div><div class="field"><textarea id="aiInput" placeholder="Напиши команду..."></textarea></div><div class="actions"><button class="btn primary" onclick="askAI()">Отправить</button><button class="btn" id="micButtonAI" onclick="toggleVoice()">🎙 Микрофон</button></div></div></section>
 <section id="tools" class="screen"><h2>Инструменты и отчёты</h2><div class="grid"><button onclick="exportBackup()">⬇ Резервная копия JSON</button><button onclick="document.getElementById('importFile').click()">⬆ Восстановить копию</button><button onclick="exportCSV()">▤ Экспорт Excel/CSV</button><button onclick="window.print()">▧ Печать / PDF</button><button onclick="showScreen('calendar')">▦ Календарь</button><button onclick="showScreen('inspections')">✓ Плановые обходы</button><button onclick="showScreen('materials')">▣ Склад материалов</button><button onclick="showScreen('stats')">▥ Аналитика</button><button onclick="showScreen('history')">◷ История</button><button onclick="showScreen('notifications')">🔔 Уведомления</button></div><input id="importFile" type="file" accept=".json,application/json" class="hide" onchange="importBackup(event)"><div class="card" style="margin-top:12px"><h3>Резервирование</h3><p class="sub">Все записи хранятся на телефоне. Делай копию перед обновлением или переносом на другой телефон.</p><p id="storageInfo" class="small"></p></div></section>
 <section id="calendar" class="screen"><h2>Календарь работ</h2><input id="calendarDate" type="date" onchange="renderCalendar()"><div id="calendarList" class="list" style="margin-top:12px"></div></section>
 <section id="inspections" class="screen"><div class="section-title"><h2>Плановые обходы</h2><button class="btn primary" onclick="addInspection()">＋</button></div><div id="inspectionList" class="list"></div></section>
@@ -117,6 +117,32 @@ function runHouseAI(){
 function addChat(who,msg){let el=document.createElement('div');el.className='item';el.innerHTML='<b>'+esc(who)+'</b><p>'+esc(msg)+'</p>';$('chat').appendChild(el)}
 function askAI(){let t=$('aiInput').value.trim();if(!t)return;$('aiInput').value='';addChat('Ты',t);let reply=processCommand(t);addChat('Помощник',reply)}
 function findHouseFromCommand(text){const s=String(text||'').toLowerCase().replace(/ё/g,'е');return db.houses.slice().sort((a,b)=>String(b.name).length-String(a.name).length).find(h=>{const n=String(h.name||'').toLowerCase().replace(/ё/g,'е').trim(),short=n.replace(/^дом\s*/,'').trim();return (n.length>1&&s.includes(n))||(short.length>1&&s.includes('дом')&&s.includes(short));})||null}
+function detectJobCategory(description){
+ const v=String(description||'').toLowerCase().replace(/ё/g,'е');
+ if(/отоплен|радиатор|батаре|стояк отоп/.test(v))return 'Отопление';
+ if(/канализац|засор|унитаз|слив/.test(v))return 'Канализация';
+ if(/хвс|гвс|холодн.*вод|горяч.*вод|водоснабж/.test(v))return 'ХВС / ГВС';
+ if(/подвал|чердак/.test(v))return 'Подвал / чердак';
+ if(/теплов.*узел|итп/.test(v))return 'Тепловой узел';
+ if(/кран|смесител|теч|протеч|труб|сантех/.test(v))return 'Сантехника';
+ return 'Другое';
+}
+function parseBatchJobGroups(text){
+ const raw=String(text||'').trim(),matches=[...raw.matchAll(/дом\\s*([0-9a-zа-яё-]+)/gi)];
+ if(!matches.length)return null;
+ const groups=[];
+ for(let i=0;i<matches.length;i++){
+  const m=matches[i],end=i+1<matches.length?matches[i+1].index:raw.length,segment=raw.slice(m.index,end);
+  const am=segment.match(/(?:квартир(?:ы|у|а)?|кв\\.?)\\s*(?:№|номер)?\\s*(\\d+(?:\\s*(?:,|;|и)\\s*\\d+)*)/i);
+  if(!am)return null;
+  const apartments=[...am[1].matchAll(/\\d+/g)].map(x=>String(Number(x[0])));
+  if(!apartments.length)return null;
+  let description=segment.replace(/^дом\\s*[0-9a-zа-яё-]+/i,'').replace(/(?:квартир(?:ы|у|а)?|кв\\.?)\\s*(?:№|номер)?\\s*\\d+(?:\\s*(?:,|;|и)\\s*\\d+)*/i,'');
+  description=description.replace(/^(?:\\s*[,;—–:-]?\\s*)/,'').replace(/[;,]+/g,' ').replace(/\\s+/g,' ').trim();
+  groups.push({houseToken:m[1],apartments:[...new Set(apartments)],description});
+ }
+ return groups;
+}
 function processCommand(t){
 const s=t.toLowerCase().replace(/ё/g,'е').trim();
 if(/удали|удалить|убери/.test(s)&&/подъезд/.test(s)&&!/заявк|квартир|кв\./.test(s)){
@@ -261,24 +287,33 @@ if(/удали заявку|удалить заявку/.test(s)){
  db.jobs=db.jobs.filter(x=>x.id!==j.id);db.history.unshift({at:new Date().toISOString(),jobId:j.id,action:'Заявка удалена'});save();return 'Заявка удалена.';
 }
 if(/создай|добавь|новая заяв|оформи заяв/.test(s)){
- const apt=(s.match(/(?:квартир[аыуе]?|кв\.?)\s*(?:номер\s*)?(\d+)/)||[])[1];
- const hm=s.match(/дом\s*([0-9a-zа-яё-]+)/i),houseToken=hm?.[1];
- const house=houseToken?db.houses.find(h=>h.name.toLowerCase().replace(/дом/g,'').trim().includes(houseToken)):null;
- const entranceToken=(s.match(/подъезд\s*(\d+)/)||[])[1];
- let desc=t.replace(/^(пожалуйста\s*)?(создай|добавь|оформи)\s*(?:новую\s*)?(?:заявку\s*)?|^новая заявка\s*/i,'')
-  .replace(/дом\s*[\w-]+/i,'').replace(/(?:квартира|кв\.?)\s*(?:номер\s*)?\d+/i,'')
-  .replace(/подъезд\s*\d+/i,'').replace(/[—–:,-]/g,' ').replace(/\s+/g,' ').trim();
- if(house&&apt&&desc){
-  const ent=entranceToken?house.entrances.find(e=>e.name.toLowerCase().includes(entranceToken)):house.entrances.find(e=>Number(apt)>=(e.start||1)&&Number(apt)<=(e.end||e.start+e.count-1));
-  if(!ent)return 'Дом найден, но подъезд для квартиры '+apt+' не определён. Проверь схему дома.';
-  const j={id:uid(),type:'house',house:house.name,houseId:house.id,entrance:ent.name,entranceId:ent.id,apartment:String(apt),phone:'',description:desc,status:'Не выполнено',priority:/авари|сроч/.test(s)?'Аварийная':'Обычная',category:'Сантехника',created:new Date().toISOString(),updated:new Date().toISOString(),comment:'',materials:'',checklist:[]};
-  db.jobs.unshift(j);db.history.unshift({at:j.created,jobId:j.id,action:'Создана заявка голосовой командой',status:j.status});save();notifyUser('Новая заявка',addr(j)+' — '+desc);
-  return 'Заявка создана: '+addr(j)+'. Описание: '+desc+'.';
+ const groups=parseBatchJobGroups(t);
+ if(groups){
+  const prepared=[];
+  for(const g of groups){
+   const token=String(g.houseToken||'').toLowerCase().replace(/ё/g,'е');
+   const house=db.houses.find(h=>String(h.name||'').toLowerCase().replace(/ё/g,'е').replace(/^дом\\s*/,'').trim()===token);
+   if(!house)return 'Не нашёл дом «'+g.houseToken+'». Проверь название дома в разделе «Дома». Заявки не создавались.';
+   if(!Array.isArray(house.entrances)||!house.entrances.length)return 'У дома «'+house.name+'» не настроены подъезды. Сначала добавь структуру дома. Заявки не создавались.';
+   for(const apt of g.apartments){
+    const ent=house.entrances.find(e=>Number(apt)>=Number(e.start||1)&&Number(apt)<=Number(e.end||((e.start||1)+(e.count||1)-1)));
+    if(!ent)return 'Для квартиры '+apt+' в доме «'+house.name+'» не удалось определить подъезд. Проверь диапазоны квартир. Заявки не создавались.';
+    prepared.push({house,ent,apt,description:g.description||'Неисправность не указана — требуется уточнение'});
+   }
+  }
+  const now=new Date().toISOString(),created=[];
+  for(const x of prepared){
+   const category=detectJobCategory(x.description);
+   const j={id:uid(),type:'house',house:x.house.name,houseId:x.house.id,entrance:x.ent.name,entranceId:x.ent.id,apartment:String(x.apt),phone:'',description:x.description,status:'Не выполнено',priority:/авари|сроч/.test((t+' '+x.description).toLowerCase())?'Аварийная':'Обычная',category,created:now,updated:now,comment:'',materials:'',checklist:[]};
+   db.jobs.unshift(j);db.history.unshift({at:now,jobId:j.id,action:'Создана заявка через голосового помощника',status:j.status});created.push(j);
+  }
+  save();
+  created.forEach(j=>notifyUser('Новая заявка',addr(j)+' — '+j.description));
+  const summary=created.map(j=>addr(j)).join('; ');
+  return 'Готово! Создал '+created.length+' '+(created.length===1?'заявку':'заявок')+': '+summary+'. Подъезды определены автоматически по диапазонам квартир.';
  }
  newJob();
- if(house){$('jobHouse').value=house.id;fillEntrances();if(apt){const e=house.entrances.find(x=>Number(apt)>=(x.start||1)&&Number(apt)<=(x.end||x.start+x.count-1));if(e){$('jobEntrance').value=e.id;fillApartments();$('jobApartment').value=apt}}}
- $('jobDescription').value=desc;
- return 'Открыл форму заявки. Не хватило адреса или описания для безопасного автоматического сохранения. Проверь поля и нажми «Сохранить».';
+ return 'Не смог разобрать адрес. Напиши, например: «Создай заявки дом 2а кв 28, 88, 155 отопление».';
 }
 const status=s.includes('не полностью')||s.includes('частично')?'Выполнено не полностью':
  (/не выполнено|оставь открытой/.test(s)?'Не выполнено':(/выполн|закрой|готова/.test(s)?'Выполнено':null));
@@ -296,9 +331,32 @@ if(/покажи|найди|список/.test(s)&&/заяв/.test(s)){showScree
 return 'Команду пока не удалось однозначно понять. Я не буду менять данные наугад. Примеры: «Создай заявку дом 2 квартира 25 — течёт кран», «Отметь заявку дом 2 квартира 25 выполнено», «Напомни завтра в 14:30 отключить стояк», «Отмени напоминание отключить стояк», «Открой календарь».';
 }
 function dialPhone(number){if(window.AndroidBridge?.dial){window.AndroidBridge.dial(String(number||''));return}const clean=String(number||'').replace(/[^+\\d]/g,'');if(clean)location.href='tel:'+clean}
-function startVoice(){if(voiceBusy)return;if(window.AndroidBridge?.startVoice){voiceBusy=true;$('stopVoiceButton').style.display='inline-flex';$('voiceState').textContent='Подготавливаю микрофон…';window.AndroidBridge.startVoice();return}if(!('webkitSpeechRecognition'in window||'SpeechRecognition'in window)){toast('Голосовое распознавание недоступно. Введи команду текстом.');return}let R=window.SpeechRecognition||window.webkitSpeechRecognition,r=new R();r.lang='ru-RU';r.onresult=e=>{let t=e.results[0][0].transcript;$('aiInput').value=t;showScreen('ai');askAI()};r.onerror=()=>toast('Не удалось распознать речь');r.start()}
-function stopVoice(){if(!voiceBusy)return;if(window.AndroidBridge?.stopVoice){$('voiceState').textContent='Завершаю запись…';window.AndroidBridge.stopVoice()}else voiceBusy=false}
-window.onNativeVoiceState=s=>{$('voiceState').textContent=s};window.onNativeVoicePartial=t=>{$('voiceState').textContent='Распознано: '+t};window.onNativeVoiceResult=t=>{voiceBusy=false;$('stopVoiceButton').style.display='none';$('voiceState').textContent='Готов слушать';if(t){showScreen('ai');$('aiInput').value=t;askAI()}else toast('Речь не распознана. Попробуй сказать команду ещё раз')};
+function setVoiceButtons(active){
+ const home=$('micButtonHome'),ai=$('micButtonAI');
+ if(home){home.textContent=active?'⏹':'🎙';home.style.background=active?'#a43d4d':'';home.setAttribute('aria-label',active?'Выключить микрофон':'Включить микрофон')}
+ if(ai){ai.textContent=active?'⏹ Выключить микрофон':'🎙 Включить микрофон';ai.classList.toggle('red',active)}
+ $('voiceState').textContent=active?'Слушаю… нажми микрофон ещё раз, чтобы выключить':'Готов слушать';
+}
+function toggleVoice(){if(voiceBusy){stopVoice();return}startVoice()}
+function startVoice(){
+ if(voiceBusy)return;
+ if(window.AndroidBridge?.startVoice){voiceBusy=true;setVoiceButtons(true);window.AndroidBridge.startVoice();return}
+ if(!('webkitSpeechRecognition'in window||'SpeechRecognition'in window)){toast('Голосовое распознавание недоступно. Введи команду текстом.');return}
+ let R=window.SpeechRecognition||window.webkitSpeechRecognition,r=new R();r.lang='ru-RU';r.continuous=false;r.interimResults=true;
+ voiceBusy=true;setVoiceButtons(true);
+ r.onresult=e=>{let t=Array.from(e.results).map(x=>x[0].transcript).join(' ').trim();if(e.results[e.results.length-1].isFinal){voiceBusy=false;setVoiceButtons(false);$('aiInput').value=t;showScreen('ai');askAI()}};
+ r.onerror=()=>{voiceBusy=false;setVoiceButtons(false);toast('Не удалось распознать речь')};
+ r.onend=()=>{if(voiceBusy){voiceBusy=false;setVoiceButtons(false)}};
+ window._santexRecognition=r;r.start();
+}
+function stopVoice(){
+ if(!voiceBusy)return;
+ if(window.AndroidBridge?.stopVoice){$('voiceState').textContent='Выключаю микрофон…';window.AndroidBridge.stopVoice()}
+ else{try{window._santexRecognition?.stop()}catch(e){}voiceBusy=false;setVoiceButtons(false)}
+}
+window.onNativeVoiceState=s=>{$('voiceState').textContent=s};
+window.onNativeVoicePartial=t=>{$('voiceState').textContent='Распознано: '+t};
+window.onNativeVoiceResult=t=>{voiceBusy=false;setVoiceButtons(false);if(t){showScreen('ai');$('aiInput').value=t;askAI()}else toast('Речь не распознана. Попробуй сказать команду ещё раз')};
 function exportBackup(){const json=JSON.stringify(db,null,2);try{if(window.AndroidBridge?.saveBackup){window.AndroidBridge.saveBackup(json);return}}catch(e){}let blob=new Blob([json],{type:'application/json'}),a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download='santex-backup-'+today()+'.json';a.click();URL.revokeObjectURL(u);toast('Копия подготовлена')}
 function importBackup(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!x||!Array.isArray(x.jobs)||!Array.isArray(x.houses))throw 0;if(!confirm('Заменить текущие данные резервной копией?'))return;db={...db,...x};save();toast('Данные восстановлены')}catch(_){toast('Файл резервной копии повреждён')}};r.readAsText(f);e.target.value=''}
 function exportCSV(){let rows=[['Тип','Дом','Подъезд','Квартира','Телефон','Описание','Статус','Приоритет','Дата'],...db.jobs.map(j=>[j.type,j.house,j.entrance,j.apartment,j.phone,j.description,j.status,j.priority,j.created])];let csv='\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\n');let a=document.createElement('a'),u=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.href=u;a.download='santex-'+today()+'.csv';a.click();URL.revokeObjectURL(u)}
