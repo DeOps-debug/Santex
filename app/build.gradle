@@ -10,8 +10,8 @@ android {
         applicationId 'ru.santex.journal'
         minSdk 23
         targetSdk 35
-        versionCode 4
-        versionName '2.2'
+        versionCode 5
+        versionName '2.3'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -22,4 +22,6 @@ android {
 
 dependencies {
     implementation 'com.google.zxing:core:3.5.3'
+    implementation 'net.java.dev.jna:jna:5.18.1@aar'
+    implementation 'com.alphacephei:vosk-android:0.3.75@aar'
 }
