@@ -43,7 +43,7 @@ jobs:
       - name: Restore persistent debug signing key
         uses: actions/cache/restore@v4
         with:
-          path: ~/.android/debug.keystore
+          path: ~/.config/.android/debug.keystore
           key: santex-debug-keystore-v1
       - name: Build debug APK
         run: gradle assembleDebug
@@ -55,7 +55,7 @@ jobs:
       - name: Save persistent debug signing key
         uses: actions/cache/save@v4
         with:
-          path: ~/.android/debug.keystore
+          path: ~/.config/.android/debug.keystore
           key: santex-debug-keystore-v1
       - name: Upload APK
         uses: actions/upload-artifact@v4
