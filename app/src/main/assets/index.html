@@ -138,7 +138,7 @@ if(/создай|добавь|новая заяв|оформи заяв/.test(s)
  const hm=s.match(/дом\s*([0-9a-zа-яё-]+)/i),houseToken=hm?.[1];
  const house=houseToken?db.houses.find(h=>h.name.toLowerCase().replace(/дом/g,'').trim().includes(houseToken)):null;
  const entranceToken=(s.match(/подъезд\s*(\d+)/)||[])[1];
- let desc=t.replace(/^(пожалуйста\s*)?(создай|добавь|оформи|новая заявка)\s*/i,'')
+ let desc=t.replace(/^(пожалуйста\s*)?(создай|добавь|оформи)\s*(?:новую\s*)?(?:заявку\s*)?|^новая заявка\s*/i,'')
   .replace(/дом\s*[\w-]+/i,'').replace(/(?:квартира|кв\.?)\s*(?:номер\s*)?\d+/i,'')
   .replace(/подъезд\s*\d+/i,'').replace(/[—–:,-]/g,' ').replace(/\s+/g,' ').trim();
  if(house&&apt&&desc){
