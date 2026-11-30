@@ -363,7 +363,9 @@ class MainActivity : Activity() {
         val model = requestedModel.takeIf { it in setOf("openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b") } ?: "openai/gpt-oss-120b"
         val body = JSONObject().apply {
             put("model", model)
-            put("messages", org.json.JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
+            put("messages", org.json.JSONArray()
+                .put(JSONObject().put("role", "system").put("content", "You must return one valid JSON object only. The response must be JSON and contain no markdown fences or text outside the JSON object."))
+                .put(JSONObject().put("role", "user").put("content", prompt)))
             put("temperature", 0.2)
             put("max_completion_tokens", 1200)
             put("response_format", JSONObject().put("type", "json_object"))
