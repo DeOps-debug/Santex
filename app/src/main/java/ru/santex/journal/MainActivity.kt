@@ -124,6 +124,47 @@ class MainActivity : Activity() {
     }
 
     inner class AppBridge {
+        @JavascriptInterface fun isGroqConfigured(): Boolean {
+            return getSharedPreferences("santex_groq", MODE_PRIVATE).contains("api_key")
+        }
+
+        @JavascriptInterface fun saveGroq(apiKey: String, model: String): Boolean {
+            return try {
+                val cleanKey = apiKey.trim()
+                val prefs = getSharedPreferences("santex_groq", MODE_PRIVATE)
+                if (cleanKey.isNotBlank()) prefs.edit().putString("api_key", encryptGroqSecret(cleanKey)).apply()
+                else if (!prefs.contains("api_key")) return false
+                val safeModel = model.takeIf { it in setOf("openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b") } ?: "openai/gpt-oss-120b"
+                prefs.edit().putString("model", safeModel).apply()
+                true
+            } catch (_: Exception) { false }
+        }
+
+        @JavascriptInterface fun clearGroq() {
+            getSharedPreferences("santex_groq", MODE_PRIVATE).edit().clear().apply()
+            try { KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry("santex_groq_api_v1") } } catch (_: Exception) {}
+        }
+
+        @JavascriptInterface fun testGroq() {
+            gigaExecutor.execute {
+                try {
+                    val model = getSharedPreferences("santex_groq", MODE_PRIVATE).getString("model", "openai/gpt-oss-120b") ?: "openai/gpt-oss-120b"
+                    sendGroqResult("test", requestGroq("Ответь одним словом: подключение работает.", model), "")
+                } catch (e: Exception) { sendGroqResult("test", "", groqFriendlyError(e)) }
+            }
+        }
+
+        @JavascriptInterface fun askGroq(requestId: String, prompt: String) {
+            val id = requestId.take(100)
+            val text = prompt.take(18000)
+            gigaExecutor.execute {
+                try {
+                    val model = getSharedPreferences("santex_groq", MODE_PRIVATE).getString("model", "openai/gpt-oss-120b") ?: "openai/gpt-oss-120b"
+                    sendGroqResult(id, requestGroq(text, model), "")
+                } catch (e: Exception) { sendGroqResult(id, "", groqFriendlyError(e)) }
+            }
+        }
+
         @JavascriptInterface fun isGigaChatConfigured(): Boolean {
             return getSharedPreferences("santex_gigachat", MODE_PRIVATE).contains("auth_key")
         }
@@ -285,6 +326,97 @@ class MainActivity : Activity() {
 
         @JavascriptInterface fun cancelReminder(id: String) {
             if (id.isNotBlank()) NotificationReceiver.cancelOneTime(this@MainActivity, id.take(80))
+        }
+    }
+
+    private fun groqSecretKey(): SecretKey {
+        val alias = "santex_groq_api_v1"
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = store.getKey(alias, null) as? SecretKey
+        if (existing != null) return existing
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).build())
+        return generator.generateKey()
+    }
+
+    private fun encryptGroqSecret(value: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, groqSecretKey())
+        return Base64.encodeToString(cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
+    }
+
+    private fun decryptGroqSecret(value: String): String {
+        val bytes = Base64.decode(value, Base64.NO_WRAP)
+        if (bytes.size <= 12) throw java.io.IOException("Повреждён сохранённый ключ Groq")
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, groqSecretKey(), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
+        return String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)), Charsets.UTF_8)
+    }
+
+    private fun requestGroq(prompt: String, requestedModel: String): String {
+        val prefs = getSharedPreferences("santex_groq", MODE_PRIVATE)
+        val encrypted = prefs.getString("api_key", null) ?: throw java.io.IOException("Сначала укажи API-ключ Groq")
+        val apiKey = decryptGroqSecret(encrypted)
+        val model = requestedModel.takeIf { it in setOf("openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b") } ?: "openai/gpt-oss-120b"
+        val body = JSONObject().apply {
+            put("model", model)
+            put("messages", org.json.JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
+            put("temperature", 0.2)
+            put("max_completion_tokens", 1200)
+            put("response_format", JSONObject().put("type", "json_object"))
+        }.toString()
+        val connection = (URL("https://api.groq.com/openai/v1/chat/completions").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 25000
+            readTimeout = 90000
+            doOutput = true
+            setRequestProperty("Authorization", "Bearer $apiKey")
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            val responseText = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                val detail = try { JSONObject(responseText).optJSONObject("error")?.optString("message").orEmpty() } catch (_: Exception) { "" }
+                val message = when (code) {
+                    401, 403 -> "Groq отклонил API-ключ (HTTP $code). Проверь ключ в GroqCloud."
+                    429 -> "Бесплатный лимит Groq исчерпан или слишком много запросов. Попробуй позже."
+                    400 -> "Groq не принял запрос (HTTP 400)." + if (detail.isNotBlank()) " " + detail.take(180) else ""
+                    else -> "Ошибка Groq HTTP $code" + if (detail.isNotBlank()) ": " + detail.take(180) else ""
+                }
+                throw java.io.IOException(message)
+            }
+            val json = JSONObject(responseText)
+            val content = json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty()
+            if (content.isBlank()) throw java.io.IOException("Groq вернул пустой ответ")
+            return content
+        } finally { connection.disconnect() }
+    }
+
+    private fun groqFriendlyError(error: Exception): String {
+        var cause: Throwable? = error
+        while (cause != null) {
+            if (cause is javax.net.ssl.SSLHandshakeException || cause is java.security.cert.CertificateException)
+                return "Не удалось установить обычное защищённое HTTPS-соединение с Groq. Проверь дату и время телефона и интернет."
+            cause = cause.cause
+        }
+        return error.message?.take(300) ?: "Не удалось подключиться к Groq"
+    }
+
+    private fun sendGroqResult(id: String, answer: String, error: String) {
+        val safeId = JSONObject.quote(id)
+        val safeAnswer = JSONObject.quote(answer)
+        val safeError = JSONObject.quote(error)
+        runOnUiThread {
+            if (::webView.isInitialized) webView.evaluateJavascript(
+                "window.onGroqResponse && window.onGroqResponse($safeId,$safeAnswer,$safeError)", null
+            )
         }
     }
 
