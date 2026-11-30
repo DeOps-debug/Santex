@@ -148,22 +148,6 @@ function teachAssistant(text){
  return 'Запомнил: «'+from+'» теперь буду понимать как «'+to+'». Это правило сохранено на этом устройстве.';
 }
 function parseBatchJobGroups(text){
- const raw=String(text||'').trim().replace(/ё/g,'е');')+'(?=$|[^а-яa-z0-9])','gi');v=v.replace(re,'$1'+to)}});
- return v;
-}
-function teachAssistant(text){
- const m=String(text||'').match(/^(?:запомни|обучись|учти)\\s*[:,-]?\\s*(?:что\\s+)?(.+?)\\s*(?:=|значит|это)\\s*(.+)$/i);
- if(!m)return null;
- const from=m[1].trim().toLowerCase().replace(/ё/g,'е'),to=m[2].trim().toLowerCase().replace(/ё/g,'е');
- if(!from||!to||from.length>32||to.length>32||/[<>]/.test(from+to))return 'Не понял правило. Напиши, например: «Запомни: ка = кв».';
- db.aiLearning=db.aiLearning||{aliases:{}};
- db.aiLearning.aliases=db.aiLearning.aliases||{};
- db.aiLearning.aliases[from]=to;
- db.history.unshift({at:new Date().toISOString(),action:'Помощник выучил: «'+from+'» = «'+to+'»'});
- save();
- return 'Запомнил: «'+from+'» теперь буду понимать как «'+to+'». Это правило сохранено на этом устройстве.';
-}
-function parseBatchJobGroups(text){
  const raw=normalizeAssistantText(text);
  const houseMatches=[...raw.matchAll(/дом\s*([0-9a-zа-я-]+)/gi)];
  if(!houseMatches.length)return null;
