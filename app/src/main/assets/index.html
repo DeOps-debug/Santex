@@ -118,6 +118,7 @@ function runHouseAI(){
 }
 function addChat(who,msg){let el=document.createElement('div');el.className='item';el.innerHTML='<b>'+esc(who)+'</b><p>'+esc(msg)+'</p>';$('chat').appendChild(el)}
 const gigaPending={};
+const groqPending={};
 function buildGigaPrompt(userText){
  const houses=db.houses.map(h=>({name:h.name,entrances:(h.entrances||[]).map(e=>({name:e.name,from:e.start,to:e.end||((e.start||1)+(e.count||1)-1)}))}));
  const recent=db.jobs.slice(0,12).map(j=>({address:addr(j),description:j.description,status:j.status}));
@@ -158,15 +159,65 @@ function finishGigaReply(id,raw,error){
  }else addChat('GigaChat',String(result.reply||'Уточни, пожалуйста, запрос.'));
 }
 window.onGigaChatResponse=function(id,answer,error){finishGigaReply(id,answer,error)};
+function finishGroqReply(id,raw,error){
+ if(id==='test'){
+  $('groqStatus').textContent=error?'Ошибка подключения: '+error:'Подключение успешно. Ответ Groq: '+raw;
+  return;
+ }
+ const original=groqPending[id];delete groqPending[id];
+ if(original===undefined)return;
+ if(error){addChat('Помощник','Groq недоступен: '+error+'. Переключился на локальный режим. '+processCommand(original));return;}
+ const result=parseGigaPayload(raw);
+ if(!result||!['command','answer','clarify'].includes(result.kind)){addChat('Groq',String(raw||'Не удалось разобрать ответ модели.'));return;}
+ if(result.kind==='command'){
+  if(!isAllowedGigaCommand(result.command)){addChat('Groq','Не смог безопасно подготовить команду. Уточни, что именно нужно сделать.');return;}
+  addChat('Помощник',processCommand(result.command));
+ }else addChat('Groq',String(result.reply||'Уточни, пожалуйста, запрос.'));
+}
+window.onGroqResponse=function(id,answer,error){finishGroqReply(id,answer,error)};
+function openGroqSettings(){
+ const cfg=db.groqSettings||{};
+ $('groqEnabled').checked=!!cfg.enabled;
+ $('groqModel').value=cfg.model||'openai/gpt-oss-120b';
+ let configured=false;try{configured=!!window.AndroidBridge.isGroqConfigured()}catch(e){}
+ $('groqStatus').textContent=configured?'Ключ Groq сохранён на этом телефоне.':'Ключ ещё не добавлен.';
+}
+function saveGroqSettings(){
+ const key=$('groqKey').value.trim(),model=$('groqModel').value,enabled=$('groqEnabled').checked;
+ let ok=false;try{ok=!!window.AndroidBridge.saveGroq(key,model)}catch(e){}
+ if(!ok){$('groqStatus').textContent='Не удалось сохранить. Вставь API Key Groq.';return;}
+ db.groqSettings={enabled:enabled,model:model};save();$('groqKey').value='';
+ $('groqStatus').textContent=enabled?'Настройки сохранены. Groq включён.':'Настройки сохранены. Groq выключен.';
+}
+function testGroqConnection(){
+ let configured=false;try{configured=!!window.AndroidBridge.isGroqConfigured()}catch(e){}
+ if(!configured){$('groqStatus').textContent='Сначала сохрани API Key.';return;}
+ $('groqStatus').textContent='Отправляю тестовый запрос в Groq…';
+ try{window.AndroidBridge.testGroq()}catch(e){$('groqStatus').textContent='Не удалось начать проверку.'}
+}
+function clearGroqSettings(){
+ if(!confirm('Удалить сохранённый API-ключ Groq с этого телефона?'))return;
+ try{window.AndroidBridge.clearGroq()}catch(e){}
+ db.groqSettings={enabled:false,model:'openai/gpt-oss-120b'};save();
+ $('groqKey').value='';$('groqEnabled').checked=false;$('groqStatus').textContent='Ключ Groq удалён.';
+}
 function askAI(){
  let t=$('aiInput').value.trim();if(!t)return;
  $('aiInput').value='';addChat('Ты',t);
  if(/^(запомни|обучись|учти)\b/i.test(t)){addChat('Помощник',processCommand(t));return;}
- let configured=false;try{configured=!!window.AndroidBridge.isGigaChatConfigured()}catch(e){}
- if(db.aiSettings&&db.aiSettings.enabled&&configured){
+ let gigaConfigured=false,groqConfigured=false;
+ try{gigaConfigured=!!window.AndroidBridge.isGigaChatConfigured()}catch(e){}
+ try{groqConfigured=!!window.AndroidBridge.isGroqConfigured()}catch(e){}
+ if(db.aiSettings&&db.aiSettings.enabled&&gigaConfigured){
   const id=uid();gigaPending[id]=t;addChat('GigaChat','Думаю над запросом…');
   try{window.AndroidBridge.askGigaChat(id,buildGigaPrompt(t))}
   catch(e){finishGigaReply(id,'','Не удалось вызвать GigaChat из приложения')}
+  return;
+ }
+ if(db.groqSettings&&db.groqSettings.enabled&&groqConfigured){
+  const id=uid();groqPending[id]=t;addChat('Groq','Думаю над запросом…');
+  try{window.AndroidBridge.askGroq(id,buildGigaPrompt(t))}
+  catch(e){finishGroqReply(id,'','Не удалось вызвать Groq из приложения')}
   return;
  }
  addChat('Помощник',processCommand(t));
