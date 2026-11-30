@@ -41,7 +41,7 @@
 const KEY='santex_v2_data';const $=id=>document.getElementById(id);const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);const today=()=>new Date().toISOString().slice(0,10);const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let db={houses:[],jobs:[],inspections:[],materials:[],history:[],reminders:[]};let currentHouse=null;let currentApartment=null;let voiceBusy=false;
 function defaultHouses(){return [{id:'house2',name:'Дом 2',floors:10,entrances:[{id:'h2e1',name:'1 подъезд',start:1,end:40,count:40},{id:'h2e2',name:'2 подъезд',start:41,end:79,count:39},{id:'h2e3',name:'3 подъезд',start:80,end:119,count:40}]},{id:'house2a',name:'Дом 2а',floors:10,entrances:[{id:'h2ae1',name:'1 подъезд',start:1,end:40,count:40},{id:'h2ae2',name:'2 подъезд',start:41,end:79,count:39},{id:'h2ae3',name:'3 подъезд',start:80,end:119,count:40},{id:'h2ae4',name:'4 подъезд',start:120,end:158,count:39}]}]}
-function load(){try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&typeof v==='object')db={...db,...v};else migrateOld()}catch(e){migrateOld()}db.reminders=Array.isArray(db.reminders)?db.reminders:[];const placeholders=db.houses.length&&db.houses.every(h=>!h.entrances?.length&&/^(дом\s*)?[12]а?$/i.test(h.name));if(!db.houses.length||placeholders){const old=db.houses;db.houses=defaultHouses();db.jobs.forEach(j=>{const n=String(j.house||'').trim().toLowerCase().replace(/^дом\s*/,'' );if(n==='2'||j.houseId==='house1'||n==='1'){j.houseId='house2';j.house='Дом 2'}else if(n==='2а'||n==='2a'||j.houseId==='house2'||n==='дом 2'){j.houseId='house2a';j.house='Дом 2а'}});if(old.length)db.history.unshift({at:new Date().toISOString(),action:'Восстановлена структура домов 2 и 2а'});save()}else{db.houses.forEach(h=>h.entrances?.forEach(e=>{e.start=e.start||1;e.end=e.end||e.start+(e.count||0)-1;e.count=e.end-e.start+1}))}}
+function load(){try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&typeof v==='object')db={...db,...v};else migrateOld()}catch(e){migrateOld()}db.reminders=Array.isArray(db.reminders)?db.reminders:[];db.aiLearning=db.aiLearning&&typeof db.aiLearning==='object'?db.aiLearning:{aliases:{}};db.aiLearning.aliases=db.aiLearning.aliases||{};const placeholders=db.houses.length&&db.houses.every(h=>!h.entrances?.length&&/^(дом\s*)?[12]а?$/i.test(h.name));if(!db.houses.length||placeholders){const old=db.houses;db.houses=defaultHouses();db.jobs.forEach(j=>{const n=String(j.house||'').trim().toLowerCase().replace(/^дом\s*/,'' );if(n==='2'||j.houseId==='house1'||n==='1'){j.houseId='house2';j.house='Дом 2'}else if(n==='2а'||n==='2a'||j.houseId==='house2'||n==='дом 2'){j.houseId='house2a';j.house='Дом 2а'}});if(old.length)db.history.unshift({at:new Date().toISOString(),action:'Восстановлена структура домов 2 и 2а'});save()}else{db.houses.forEach(h=>h.entrances?.forEach(e=>{e.start=e.start||1;e.end=e.end||e.start+(e.count||0)-1;e.count=e.end-e.start+1}))}}
 function migrateOld(){try{const old=JSON.parse(localStorage.getItem('plumber_jobs_v1')||'[]');if(Array.isArray(old)){db.jobs=old.map(r=>({id:r.id||uid(),type:'house',house:r.house||'',entrance:r.entrance||'',apartment:r.apartment||'',phone:r.phone||'',description:r.description||'',status:r.status||'Не выполнено',priority:'Обычная',category:'Сантехника',created:r.created||new Date().toISOString(),updated:r.created||new Date().toISOString(),comment:'',materials:'',checklist:[]}));const hs=[...new Set(old.map(x=>String(x.house||'')).filter(Boolean))];db.houses=hs.map((h,i)=>({id:'m'+i,name:h,entrances:[]}));} }catch(e){} }
 function save(){localStorage.setItem(KEY,JSON.stringify(db));syncNativeState();renderAll()} function syncNativeState(){try{window.AndroidBridge?.setOpenJobsCount(db.jobs.filter(j=>j.status!=='Выполнено'&&(!j.dueDate||j.dueDate<=today())).length)}catch(e){}} function notifyUser(t,m){try{window.AndroidBridge?.notifyEvent(t,m)}catch(e){}}
 function toast(s){$('toast').textContent=s;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2400)}
@@ -127,8 +127,28 @@ function detectJobCategory(description){
  if(/кран|смесител|теч|протеч|труб|сантех/.test(v))return 'Сантехника';
  return 'Другое';
 }
+function normalizeAssistantText(text){
+ let v=String(text||'').toLowerCase().replace(/ё/g,'е').replace(/\\s+/g,' ').trim();
+ const builtins=[[/\\b(?:ка|кп|кврт|квар|квртир|квртра)\\b(?=\\s*(?:№|номер)?\\s*\\d)/g,'кв'],[/\\bквартира\\b/g,'квартира'],[/\\bотаплен(?:ие|ия|ию|ием)\\b/g,'отопление'],[/\\bотопленее\\b/g,'отопление'],[/\\bпрогнат(?:ь|и)\\b/g,'прогнать']];
+ for(const [re,to] of builtins)v=v.replace(re,to);
+ Object.entries(db.aiLearning?.aliases||{}).forEach(([from,to])=>{if(from&&to){const re=new RegExp('(^|[^а-яa-z0-9])'+from.replace(/[.*+?^${}()|[\\]\\\\]/g,'\\\\function parseBatchJobGroups(text){
+ const raw=String(text||'').trim().replace(/ё/g,'е');')+'(?=$|[^а-яa-z0-9])','gi');v=v.replace(re,'$1'+to)}});
+ return v;
+}
+function teachAssistant(text){
+ const m=String(text||'').match(/^(?:запомни|обучись|учти)\\s*[:,-]?\\s*(?:что\\s+)?(.+?)\\s*(?:=|значит|это)\\s*(.+)$/i);
+ if(!m)return null;
+ const from=m[1].trim().toLowerCase().replace(/ё/g,'е'),to=m[2].trim().toLowerCase().replace(/ё/g,'е');
+ if(!from||!to||from.length>32||to.length>32||/[<>]/.test(from+to))return 'Не понял правило. Напиши, например: «Запомни: ка = кв».';
+ db.aiLearning=db.aiLearning||{aliases:{}};
+ db.aiLearning.aliases=db.aiLearning.aliases||{};
+ db.aiLearning.aliases[from]=to;
+ db.history.unshift({at:new Date().toISOString(),action:'Помощник выучил: «'+from+'» = «'+to+'»'});
+ save();
+ return 'Запомнил: «'+from+'» теперь буду понимать как «'+to+'». Это правило сохранено на этом устройстве.';
+}
 function parseBatchJobGroups(text){
- const raw=String(text||'').trim().replace(/ё/g,'е');
+ const raw=normalizeAssistantText(text);
  const houseMatches=[...raw.matchAll(/дом\s*([0-9a-zа-я-]+)/gi)];
  if(!houseMatches.length)return null;
  const groups=[];
@@ -160,7 +180,9 @@ function parseBatchJobGroups(text){
  return groups;
 }
 function processCommand(t){
-const s=t.toLowerCase().replace(/ё/g,'е').trim();
+ const taught=teachAssistant(t);if(taught)return taught;
+ const normalized=normalizeAssistantText(t);
+ const s=normalized;
 if(/удали|удалить|убери/.test(s)&&/подъезд/.test(s)&&!/заявк|квартир|кв\./.test(s)){
  const n=(s.match(/подъезд\s*(\d+)/)||[])[1],hm=s.match(/дом\s*([0-9a-zа-яё-]+)/i),token=hm?.[1]?.toLowerCase();
  const h=token?db.houses.find(x=>x.name.toLowerCase().replace(/дом/g,'').trim().includes(token)):db.houses.find(x=>x.id===currentHouse);
@@ -337,9 +359,17 @@ if(/(?:создай|добавь|оформи|сформируй).{0,30}заяв
   created.forEach(j=>notifyUser('Новая заявка',addr(j)+' — '+j.description));
   return 'Готово! Автоматически создано заявок: '+created.length+'. '+created.map(j=>addr(j)).join('; ')+'. Подъезды выбраны по схеме дома.';
  }
- if(/заявк/.test(s)&&/дом/.test(s))return 'Не удалось разобрать список квартир. Пример: «Создай заявки дом 2а кв 1, 2, 3, 4, 77, 44, 65, 155 — надо прогнать отопление» или «дом 2а кв 1-158 прогнать отопление».';
- newJob();
- return 'Открыл форму новой заявки.';
+ if(/заявк/.test(s)&&/дом/.test(s))return 'Не удалось разобрать адрес или номер квартиры. Напиши, например: «Создай заявку дом 2а кв 15 — прогнать отопление». Форму не открывал, ничего не создано.';
+ if(/заявк/.test(s)){
+  const desc=s.replace(/^.*?заявк[а-я]*\\s*/i,'').replace(/^(?:на|по поводу)\\s+/i,'').replace(/[.!?]+$/,'').trim();
+  if(desc.length>=3){
+   const now=new Date().toISOString(),j={id:uid(),type:'independent',house:'',houseId:'',entrance:'',entranceId:'',apartment:'',phone:'',description:desc,status:'Не выполнено',priority:/авари|сроч/.test(s)?'Аварийная':'Обычная',category:detectJobCategory(desc),created:now,updated:now,comment:'',materials:'',checklist:[]};
+   db.jobs.unshift(j);db.history.unshift({at:now,jobId:j.id,action:'Создана отдельная заявка через помощника',status:j.status});save();notifyUser('Новая заявка',j.description);
+   return 'Готово! Отдельная заявка автоматически добавлена в журнал: «'+j.description+'».';
+  }
+  return 'Чтобы создать заявку без формы, напиши её суть. Например: «Создай заявку — проверить насос в подвале». Для квартирной укажи дом и квартиру: «Создай заявку дом 2а кв 15 — прогнать отопление».';
+ }
+ return 'Не распознал команду. Можешь написать: «Создай заявку дом 2а кв 15 — прогнать отопление» или «Запомни: ка = кв». Ничего не изменено.';
 }
 const status=s.includes('не полностью')||s.includes('частично')?'Выполнено не полностью':
  (/не выполнено|оставь открытой/.test(s)?'Не выполнено':(/выполн|закрой|готова/.test(s)?'Выполнено':null));
