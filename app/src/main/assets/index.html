@@ -129,8 +129,8 @@ function detectJobCategory(description){
 }
 function normalizeAssistantText(text){
  let v=String(text||'').toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim();
- const builtins=[[/\b(?:ка|кп|кврт|квар|квртир|квртра)\b(?=\s*(?:№|номер)?\s*\d)/g,'кв'],[/\bотаплен(?:ие|ия|ию|ием)\b/g,'отопление'],[/\bотопленее\b/g,'отопление'],[/\bпрогнат(?:ь|и)\b/g,'прогнать']];
- for(const [re,to] of builtins)v=v.replace(re,to);
+ v=v.replace(/(^|[^а-яa-z0-9])(ка|кп|кврт|квар|квртир|квртра)(?=\s*(?:№|номер)?\s*\d)/g,(all,prefix)=>prefix+'кв');
+ v=v.replace(/отаплен(?:ие|ия|ию|ием)|отопленее/g,'отопление').replace(/прогнат(?:ь|и)/g,'прогнать');
  const aliases=db.aiLearning?.aliases||{};
  v=v.replace(/(^|[^а-яa-z0-9])([а-яa-z]+)(?=$|[^а-яa-z0-9])/gi,(all,prefix,word)=>prefix+(aliases[word]||word));
  return v;
