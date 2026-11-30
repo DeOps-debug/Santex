@@ -147,6 +147,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface fun clearGigaChat() {
             getSharedPreferences("santex_gigachat", MODE_PRIVATE).edit().clear().apply()
+            try { KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry("santex_gigachat_auth_v1") } } catch (_: Exception) {}
             gigaAccessToken = null
             gigaTokenExpiresAt = 0L
         }
@@ -154,10 +155,11 @@ class MainActivity : Activity() {
         @JavascriptInterface fun testGigaChat() {
             gigaExecutor.execute {
                 try {
-                    val answer = requestGigaChat("Ответь одним словом: подключение работает.", "GigaChat-2-Max")
+                    val model = gigaPrefs().getString("model", "GigaChat-2-Max") ?: "GigaChat-2-Max"
+                    val answer = requestGigaChat("Ответь одним словом: подключение работает.", model)
                     sendGigaResult("test", answer, "")
                 } catch (e: Exception) {
-                    sendGigaResult("test", "", e.message ?: "Не удалось подключиться к GigaChat")
+                    sendGigaResult("test", "", gigaFriendlyError(e))
                 }
             }
         }
@@ -171,7 +173,7 @@ class MainActivity : Activity() {
                     val answer = requestGigaChat(text, model)
                     sendGigaResult(id, answer, "")
                 } catch (e: Exception) {
-                    sendGigaResult(id, "", e.message ?: "Ошибка GigaChat")
+                    sendGigaResult(id, "", gigaFriendlyError(e))
                 }
             }
         }
@@ -382,6 +384,17 @@ class MainActivity : Activity() {
             gigaTokenExpiresAt = System.currentTimeMillis() + 25 * 60 * 1000L
             return token
         } finally { connection.disconnect() }
+    }
+
+    private fun gigaFriendlyError(error: Exception): String {
+        var cause: Throwable? = error
+        while (cause != null) {
+            if (cause is javax.net.ssl.SSLHandshakeException || cause is java.security.cert.CertificateException) {
+                return "Android не доверяет сертификату GigaChat. Установи корневой сертификат НУЦ Минцифры с gosuslugi.ru/crt и повтори проверку."
+            }
+            cause = cause.cause
+        }
+        return error.message?.take(300) ?: "Не удалось подключиться к GigaChat"
     }
 
     private fun gigaHttpError(code: Int, body: String): String {
