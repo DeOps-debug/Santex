@@ -116,7 +116,87 @@ function runHouseAI(){
  save();$('houseAiText').value='';toast('Создано подъездов: '+count+'. Проверь структуру дома.');
 }
 function addChat(who,msg){let el=document.createElement('div');el.className='item';el.innerHTML='<b>'+esc(who)+'</b><p>'+esc(msg)+'</p>';$('chat').appendChild(el)}
-function askAI(){let t=$('aiInput').value.trim();if(!t)return;$('aiInput').value='';addChat('Ты',t);let reply=processCommand(t);addChat('Помощник',reply)}
+const gigaPending={};
+function buildGigaPrompt(userText){
+ const houses=db.houses.map(h=>({name:h.name,entrances:(h.entrances||[]).map(e=>({name:e.name,from:e.start,to:e.end||((e.start||1)+(e.count||1)-1)}))}));
+ const recent=db.jobs.slice(0,12).map(j=>({address:addr(j),description:j.description,status:j.status}));
+ const learned=db.aiLearning&&db.aiLearning.aliases?db.aiLearning.aliases:{};
+ return 'Ты — интеллектуальный помощник приложения «Журнал сантехника». Понимай русскую речь с опечатками, ошибками диктовки, сокращениями и разговорными формулировками. Верни строго один JSON-объект без Markdown. Формат: {"kind":"command","command":"нормализованная команда на русском","reply":"краткое пояснение"} ИЛИ {"kind":"answer","reply":"ответ"} ИЛИ {"kind":"clarify","reply":"один уточняющий вопрос"}. Если просят создать, изменить, найти, закрыть или удалить запись, верни kind=command и преобразуй просьбу в ясную команду для приложения. Не утверждай, что действие уже выполнено: приложение само исполнит команду и проверит результат. Не придумывай адрес, квартиру, подъезд, статус или данные. Если не хватает обязательных данных — kind=clarify. Пример: «создай заявку дом 2а ка 15 протекает кран» -> «Создай заявку дом 2а кв 15 протекает кран». Сохраняй смысл описания. Если пользователь просто задаёт вопрос — kind=answer. Удаление выполняется только через существующие подтверждения приложения. Дома и диапазоны подъездов: '+JSON.stringify(houses)+' Последние заявки: '+JSON.stringify(recent)+' Слова пользователя: '+JSON.stringify(learned)+' Сообщение пользователя: '+userText;
+}
+function isAllowedGigaCommand(command){
+ return /^(создай|создать|добавь|добавить|открой|открыть|покажи|показать|найди|найти|удали|удалить|убери|измени|изменить|поменяй|поменять|установи|установить|сделай|сделать|экспортируй|восстанови|отметь|закрой|закрыть|запомни|обучись|учти|перенеси|поставь|поставить)\b/i.test(String(command||'').trim());
+}
+function parseGigaPayload(raw){
+ const value=String(raw||'').trim().replace(/^\x60{3}(?:json)?\s*/i,'').replace(/\s*\x60{3}$/,'');
+ try{return JSON.parse(value)}catch(e){
+  const a=value.indexOf('{'),b=value.lastIndexOf('}');
+  if(a>=0&&b>a){try{return JSON.parse(value.slice(a,b+1))}catch(_){}}
+ }
+ return null;
+}
+function finishGigaReply(id,raw,error){
+ if(id==='test'){
+  $('gigaStatus').textContent=error?'Ошибка подключения: '+error:'Подключение успешно. Ответ GigaChat: '+raw;
+  return;
+ }
+ const original=gigaPending[id];delete gigaPending[id];
+ if(original===undefined)return;
+ if(error){
+  const local=processCommand(original);
+  addChat('Помощник','GigaChat недоступен: '+error+'. Переключился на локальный режим. '+local);
+  return;
+ }
+ const result=parseGigaPayload(raw);
+ if(!result||!['command','answer','clarify'].includes(result.kind)){
+  addChat('GigaChat',String(raw||'Не удалось разобрать ответ модели.'));
+  return;
+ }
+ if(result.kind==='command'){
+  if(!isAllowedGigaCommand(result.command)){addChat('GigaChat','Не смог безопасно подготовить команду. Уточни, что именно нужно сделать.');return;}
+  addChat('Помощник',processCommand(result.command));
+ }else addChat('GigaChat',String(result.reply||'Уточни, пожалуйста, запрос.'));
+}
+window.onGigaChatResponse=function(id,answer,error){finishGigaReply(id,answer,error)};
+function askAI(){
+ let t=$('aiInput').value.trim();if(!t)return;
+ $('aiInput').value='';addChat('Ты',t);
+ if(/^(запомни|обучись|учти)\b/i.test(t)){addChat('Помощник',processCommand(t));return;}
+ let configured=false;try{configured=!!window.AndroidBridge.isGigaChatConfigured()}catch(e){}
+ if(db.aiSettings&&db.aiSettings.enabled&&configured){
+  const id=uid();gigaPending[id]=t;addChat('GigaChat','Думаю над запросом…');
+  try{window.AndroidBridge.askGigaChat(id,buildGigaPrompt(t))}
+  catch(e){finishGigaReply(id,'','Не удалось вызвать GigaChat из приложения')}
+  return;
+ }
+ addChat('Помощник',processCommand(t));
+}
+function openGigaSettings(){
+ const cfg=db.aiSettings||{};
+ $('gigaEnabled').checked=!!cfg.enabled;
+ $('gigaScope').value=cfg.scope||'GIGACHAT_API_PERS';
+ $('gigaModel').value=cfg.model||'GigaChat-2-Max';
+ let configured=false;try{configured=!!window.AndroidBridge.isGigaChatConfigured()}catch(e){}
+ $('gigaStatus').textContent=configured?'Ключ сохранён на этом телефоне.':'Ключ ещё не добавлен.';
+}
+function saveGigaSettings(){
+ const key=$('gigaKey').value.trim(),scope=$('gigaScope').value,model=$('gigaModel').value,enabled=$('gigaEnabled').checked;
+ let ok=false;try{ok=!!window.AndroidBridge.saveGigaChat(key,scope,model)}catch(e){}
+ if(!ok){$('gigaStatus').textContent='Не удалось сохранить. Вставь Authorization Key.';return;}
+ db.aiSettings={enabled:enabled,scope:scope,model:model};save();$('gigaKey').value='';
+ $('gigaStatus').textContent=enabled?'Настройки сохранены. GigaChat включён.':'Настройки сохранены. Локальный режим включён.';
+}
+function testGigaConnection(){
+ let configured=false;try{configured=!!window.AndroidBridge.isGigaChatConfigured()}catch(e){}
+ if(!configured){$('gigaStatus').textContent='Сначала сохрани Authorization Key.';return;}
+ $('gigaStatus').textContent='Проверяю авторизацию и отправляю тестовый запрос…';
+ try{window.AndroidBridge.testGigaChat()}catch(e){$('gigaStatus').textContent='Не удалось начать проверку.'}
+}
+function clearGigaSettings(){
+ if(!confirm('Удалить сохранённый ключ GigaChat с этого телефона?'))return;
+ try{window.AndroidBridge.clearGigaChat()}catch(e){}
+ db.aiSettings={enabled:false,scope:'GIGACHAT_API_PERS',model:'GigaChat-2-Max'};save();
+ $('gigaKey').value='';$('gigaEnabled').checked=false;$('gigaStatus').textContent='Ключ удалён.';
+}
 function findHouseFromCommand(text){const s=String(text||'').toLowerCase().replace(/ё/g,'е');return db.houses.slice().sort((a,b)=>String(b.name).length-String(a.name).length).find(h=>{const n=String(h.name||'').toLowerCase().replace(/ё/g,'е').trim(),short=n.replace(/^дом\s*/,'').trim();return (n.length>1&&s.includes(n))||(short.length>1&&s.includes('дом')&&s.includes(short));})||null}
 function detectJobCategory(description){
  const v=String(description||'').toLowerCase().replace(/ё/g,'е');
