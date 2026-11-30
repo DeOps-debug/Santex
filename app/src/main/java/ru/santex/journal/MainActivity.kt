@@ -141,6 +141,8 @@ class MainActivity : Activity() {
                 val safeScope = scope.takeIf { it in setOf("GIGACHAT_API_PERS", "GIGACHAT_API_B2B", "GIGACHAT_API_CORP") } ?: "GIGACHAT_API_PERS"
                 val safeModel = model.take(80).ifBlank { "GigaChat-2-Max" }
                 prefs.edit().putString("scope", safeScope).putString("model", safeModel).apply()
+                gigaAccessToken = null
+                gigaTokenExpiresAt = 0L
                 true
             } catch (_: Exception) { false }
         }
