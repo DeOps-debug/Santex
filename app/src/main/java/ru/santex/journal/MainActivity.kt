@@ -39,6 +39,15 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipInputStream
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import java.security.KeyStore
+import java.util.UUID
+import java.net.URLEncoder
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
@@ -51,6 +60,9 @@ class MainActivity : Activity() {
     private val voiceLock = Any()
     private var voiceSegments = ""
     private val modelExecutor = Executors.newSingleThreadExecutor()
+    private val gigaExecutor = Executors.newSingleThreadExecutor()
+    @Volatile private var gigaAccessToken: String? = null
+    @Volatile private var gigaTokenExpiresAt: Long = 0L
     private val voskModelName = "vosk-model-small-ru-0.22"
     private val voskModelUrl = "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip"
     private val requestAudio = 4102
@@ -112,6 +124,58 @@ class MainActivity : Activity() {
     }
 
     inner class AppBridge {
+        @JavascriptInterface fun isGigaChatConfigured(): Boolean {
+            return getSharedPreferences("santex_gigachat", MODE_PRIVATE).contains("auth_key")
+        }
+
+        @JavascriptInterface fun saveGigaChat(authKey: String, scope: String, model: String): Boolean {
+            return try {
+                val cleanKey = authKey.trim().removePrefix("Basic ").trim()
+                val prefs = getSharedPreferences("santex_gigachat", MODE_PRIVATE)
+                if (cleanKey.isNotBlank()) {
+                    val encrypted = encryptGigaSecret(cleanKey)
+                    prefs.edit().putString("auth_key", encrypted).apply()
+                } else if (!prefs.contains("auth_key")) {
+                    return false
+                }
+                val safeScope = scope.takeIf { it in setOf("GIGACHAT_API_PERS", "GIGACHAT_API_B2B", "GIGACHAT_API_CORP") } ?: "GIGACHAT_API_PERS"
+                val safeModel = model.take(80).ifBlank { "GigaChat-2-Max" }
+                prefs.edit().putString("scope", safeScope).putString("model", safeModel).apply()
+                true
+            } catch (_: Exception) { false }
+        }
+
+        @JavascriptInterface fun clearGigaChat() {
+            getSharedPreferences("santex_gigachat", MODE_PRIVATE).edit().clear().apply()
+            gigaAccessToken = null
+            gigaTokenExpiresAt = 0L
+        }
+
+        @JavascriptInterface fun testGigaChat() {
+            gigaExecutor.execute {
+                try {
+                    val answer = requestGigaChat("Ответь одним словом: подключение работает.", "GigaChat-2-Max")
+                    sendGigaResult("test", answer, "")
+                } catch (e: Exception) {
+                    sendGigaResult("test", "", e.message ?: "Не удалось подключиться к GigaChat")
+                }
+            }
+        }
+
+        @JavascriptInterface fun askGigaChat(requestId: String, prompt: String) {
+            val id = requestId.take(100)
+            val text = prompt.take(18000)
+            gigaExecutor.execute {
+                try {
+                    val model = getSharedPreferences("santex_gigachat", MODE_PRIVATE).getString("model", "GigaChat-2-Max") ?: "GigaChat-2-Max"
+                    val answer = requestGigaChat(text, model)
+                    sendGigaResult(id, answer, "")
+                } catch (e: Exception) {
+                    sendGigaResult(id, "", e.message ?: "Ошибка GigaChat")
+                }
+            }
+        }
+
         @JavascriptInterface fun saveBackup(json: String) {
             try {
                 val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
@@ -217,6 +281,130 @@ class MainActivity : Activity() {
 
         @JavascriptInterface fun cancelReminder(id: String) {
             if (id.isNotBlank()) NotificationReceiver.cancelOneTime(this@MainActivity, id.take(80))
+        }
+    }
+
+    private fun gigaPrefs() = getSharedPreferences("santex_gigachat", MODE_PRIVATE)
+
+    private fun gigaSecretKey(): SecretKey {
+        val alias = "santex_gigachat_auth_v1"
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = store.getKey(alias, null) as? SecretKey
+        if (existing != null) return existing
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    private fun encryptGigaSecret(value: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, gigaSecretKey())
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        val combined = cipher.iv + encrypted
+        return Base64.encodeToString(combined, Base64.NO_WRAP)
+    }
+
+    private fun decryptGigaSecret(value: String): String {
+        val combined = Base64.decode(value, Base64.NO_WRAP)
+        if (combined.size <= 12) throw java.io.IOException("Повреждены сохранённые настройки GigaChat")
+        val iv = combined.copyOfRange(0, 12)
+        val encrypted = combined.copyOfRange(12, combined.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, gigaSecretKey(), GCMParameterSpec(128, iv))
+        return String(cipher.doFinal(encrypted), Charsets.UTF_8)
+    }
+
+    private fun requestGigaChat(prompt: String, requestedModel: String): String {
+        val prefs = gigaPrefs()
+        val encryptedKey = prefs.getString("auth_key", null) ?: throw java.io.IOException("Сначала укажи ключ GigaChat в настройках")
+        val authKey = decryptGigaSecret(encryptedKey)
+        val scope = prefs.getString("scope", "GIGACHAT_API_PERS") ?: "GIGACHAT_API_PERS"
+        val token = getGigaAccessToken(authKey, scope)
+        val model = requestedModel.takeIf { it.isNotBlank() } ?: prefs.getString("model", "GigaChat-2-Max") ?: "GigaChat-2-Max"
+        val body = JSONObject().apply {
+            put("model", model)
+            put("messages", org.json.JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
+            put("stream", false)
+            put("temperature", 0.2)
+        }.toString()
+        val connection = (URL("https://api.giga.chat/v1/chat/completions").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 25000
+            readTimeout = 90000
+            doOutput = true
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            val responseText = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) throw java.io.IOException(gigaHttpError(code, responseText))
+            val json = JSONObject(responseText)
+            val content = json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty()
+            if (content.isBlank()) throw java.io.IOException("GigaChat вернул пустой ответ")
+            return content
+        } finally { connection.disconnect() }
+    }
+
+    private fun getGigaAccessToken(authKey: String, scope: String): String {
+        val cached = gigaAccessToken
+        if (!cached.isNullOrBlank() && System.currentTimeMillis() < gigaTokenExpiresAt) return cached
+        val connection = (URL("https://ngw.devices.sberbank.ru:9443/api/v2/oauth").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 25000
+            readTimeout = 30000
+            doOutput = true
+            setRequestProperty("Authorization", "Basic $authKey")
+            setRequestProperty("RqUID", UUID.randomUUID().toString())
+            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val form = "scope=" + URLEncoder.encode(scope, "UTF-8")
+            connection.outputStream.use { it.write(form.toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            val responseText = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) throw java.io.IOException(gigaHttpError(code, responseText))
+            val json = JSONObject(responseText)
+            val token = json.optString("access_token")
+            if (token.isBlank()) throw java.io.IOException("GigaChat не выдал токен доступа")
+            gigaAccessToken = token
+            gigaTokenExpiresAt = System.currentTimeMillis() + 25 * 60 * 1000L
+            return token
+        } finally { connection.disconnect() }
+    }
+
+    private fun gigaHttpError(code: Int, body: String): String {
+        val detail = try {
+            val json = JSONObject(body)
+            json.optString("message").ifBlank { json.optString("error_description").ifBlank { json.optString("error") } }
+        } catch (_: Exception) { "" }
+        return when (code) {
+            401, 403 -> "GigaChat отклонил ключ авторизации (HTTP $code). Проверь Authorization Key и тип доступа."
+            429 -> "GigaChat временно ограничил частоту запросов. Попробуй позже."
+            400 -> "GigaChat не принял запрос (HTTP 400). Проверь выбранную модель и настройки."
+            else -> "Ошибка GigaChat HTTP $code" + if (detail.isNotBlank()) ": " + detail.take(240) else ""
+        }
+    }
+
+    private fun sendGigaResult(id: String, answer: String, error: String) {
+        val safeId = JSONObject.quote(id)
+        val safeAnswer = JSONObject.quote(answer)
+        val safeError = JSONObject.quote(error)
+        runOnUiThread {
+            if (::webView.isInitialized) webView.evaluateJavascript(
+                "window.onGigaChatResponse && window.onGigaChatResponse($safeId,$safeAnswer,$safeError)", null
+            )
         }
     }
 
@@ -459,6 +647,7 @@ class MainActivity : Activity() {
         try { voskModel?.close() } catch (_: Exception) {}
         voskModel = null
         modelExecutor.shutdownNow()
+        gigaExecutor.shutdownNow()
         super.onDestroy()
     }
 
