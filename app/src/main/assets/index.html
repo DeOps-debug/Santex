@@ -176,11 +176,11 @@ function finishGigaReply(id,raw,error){
  }
  const result=parseGigaPayload(raw);
  if(!result||!['command','answer','clarify'].includes(result.kind)){
-  addChat('GigaChat',String(raw||'Не удалось разобрать ответ модели.'));
+  addChat('Помощник','Не удалось разобрать ответ GigaChat. Переключился на локальный режим. '+processCommand(original));
   return;
  }
  if(result.kind==='command'){
-  if(!isAllowedGigaCommand(result.command)){addChat('GigaChat','Не смог безопасно подготовить команду. Уточни, что именно нужно сделать.');return;}
+  if(!isAllowedGigaCommand(result.command)){addChat('Помощник','GigaChat вернул неподходящую команду. Локальная обработка: '+processCommand(original));return;}
   addChat('Помощник',processCommand(result.command));
  }else addChat('GigaChat',String(result.reply||'Уточни, пожалуйста, запрос.'));
 }
@@ -194,9 +194,9 @@ function finishGroqReply(id,raw,error){
  if(original===undefined)return;
  if(error){addChat('Помощник','Groq недоступен: '+error+'. Переключился на локальный режим. '+processCommand(original));return;}
  const result=parseGigaPayload(raw);
- if(!result||!['command','answer','clarify'].includes(result.kind)){addChat('Groq',String(raw||'Не удалось разобрать ответ модели.'));return;}
+ if(!result||!['command','answer','clarify'].includes(result.kind)){addChat('Помощник','Не удалось разобрать ответ Groq. Переключился на локальный режим. '+processCommand(original));return;}
  if(result.kind==='command'){
-  if(!isAllowedGigaCommand(result.command)){addChat('Groq','Не смог безопасно подготовить команду. Уточни, что именно нужно сделать.');return;}
+  if(!isAllowedGigaCommand(result.command)){addChat('Помощник','Groq вернул неподходящую команду. Локальная обработка: '+processCommand(original));return;}
   addChat('Помощник',processCommand(result.command));
  }else addChat('Groq',String(result.reply||'Уточни, пожалуйста, запрос.'));
 }
