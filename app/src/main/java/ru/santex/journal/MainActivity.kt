@@ -373,7 +373,7 @@ class MainActivity : Activity() {
         val connection = (URL("https://api.groq.com/openai/v1/chat/completions").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 25000
-            readTimeout = 90000
+            readTimeout = 45000
             doOutput = true
             setRequestProperty("Authorization", "Bearer $apiKey")
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -474,7 +474,7 @@ class MainActivity : Activity() {
         val connection = (URL("https://api.giga.chat/v1/chat/completions").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 25000
-            readTimeout = 90000
+            readTimeout = 45000
             doOutput = true
             setRequestProperty("Authorization", "Bearer $token")
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
