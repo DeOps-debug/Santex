@@ -42,15 +42,41 @@
 <script>
 const KEY='santex_v2_data';const $=id=>document.getElementById(id);const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);const today=()=>new Date().toISOString().slice(0,10);const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let db={houses:[],jobs:[],inspections:[],materials:[],history:[],reminders:[]};let currentHouse=null;let currentApartment=null;let voiceBusy=false;
-function defaultHouses(){return [{id:'house2',name:'Дом 2',floors:10,entrances:[{id:'h2e1',name:'1 подъезд',start:1,end:40,count:40},{id:'h2e2',name:'2 подъезд',start:41,end:79,count:39},{id:'h2e3',name:'3 подъезд',start:80,end:119,count:40}]},{id:'house2a',name:'Дом 2а',floors:10,entrances:[{id:'h2ae1',name:'1 подъезд',start:1,end:40,count:40},{id:'h2ae2',name:'2 подъезд',start:41,end:79,count:39},{id:'h2ae3',name:'3 подъезд',start:80,end:119,count:40},{id:'h2ae4',name:'4 подъезд',start:120,end:158,count:39}]}]}
-function load(){try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&typeof v==='object')db={...db,...v};else migrateOld()}catch(e){migrateOld()}db.reminders=Array.isArray(db.reminders)?db.reminders:[];db.aiLearning=db.aiLearning&&typeof db.aiLearning==='object'?db.aiLearning:{aliases:{}};db.aiLearning.aliases=db.aiLearning.aliases||{};const placeholders=db.houses.length&&db.houses.every(h=>!h.entrances?.length&&/^(дом\s*)?[12]а?$/i.test(h.name));if(!db.houses.length||placeholders){const old=db.houses;db.houses=defaultHouses();db.jobs.forEach(j=>{const n=String(j.house||'').trim().toLowerCase().replace(/^дом\s*/,'' );if(n==='2'||j.houseId==='house1'||n==='1'){j.houseId='house2';j.house='Дом 2'}else if(n==='2а'||n==='2a'||j.houseId==='house2'||n==='дом 2'){j.houseId='house2a';j.house='Дом 2а'}});if(old.length)db.history.unshift({at:new Date().toISOString(),action:'Восстановлена структура домов 2 и 2а'});save()}else{db.houses.forEach(h=>h.entrances?.forEach(e=>{e.start=e.start||1;e.end=e.end||e.start+(e.count||0)-1;e.count=e.end-e.start+1}))}}
+function houseKey(name){
+ return String(name||'').toLowerCase().replace(/ё/g,'е').trim().replace(/^дом\s*/,'').replace(/\s+/g,'').replace(/2a/g,'2а').replace(/2b/g,'2б').replace(/2v/g,'2в');
+}
+function knownHouseSpecs(){
+ return [
+  {key:'2а',name:'Дом 2А',ranges:[[1,40],[41,79],[80,119],[120,158]],notes:['','1 помещение — электрощитовая (номер квартиры не указан)','','1 помещение — склад (номер квартиры не указан)']},
+  {key:'2',name:'Дом 2',ranges:[[1,40],[41,79],[80,119]],notes:['','1 помещение нежилое (назначение уточняется) (номер квартиры не указан)','']},
+  {key:'2б',name:'Дом 2Б',ranges:[[1,39],[40,79]],notes:['1 помещение нежилое (назначение уточняется) (номер квартиры не указан)','']},
+  {key:'2в',name:'Дом 2В',ranges:[[1,40],[41,80],[81,120]],notes:['','','']}
+ ];
+}
+function defaultHouses(){return knownHouseSpecs().map(spec=>({id:'known_'+spec.key,name:spec.name,floors:10,entrances:spec.ranges.map((r,i)=>({id:'known_'+spec.key+'_e'+(i+1),name:(i+1)+' подъезд',start:r[0],end:r[1],count:r[1]-r[0]+1,specialNote:spec.notes[i]||''}))}));}
+function ensureKnownHouses(){
+ for(const spec of knownHouseSpecs()){
+  let h=db.houses.find(x=>houseKey(x.name)===spec.key);
+  if(!h){h={id:'known_'+spec.key,name:spec.name,floors:10,entrances:[]};db.houses.push(h)}
+  h.name=spec.name;h.floors=Number(h.floors)||10;
+  const previous=Array.isArray(h.entrances)?h.entrances:[];
+  h.entrances=spec.ranges.map((range,i)=>{const prior=previous[i]||{};return {...prior,id:prior.id||('known_'+spec.key+'_e'+(i+1)),name:(i+1)+' подъезд',start:range[0],end:range[1],count:range[1]-range[0]+1,specialNote:spec.notes[i]||''}});
+ }
+ db.jobs.forEach(j=>{if(j.type==='independent')return;const key=houseKey(j.house);const h=db.houses.find(x=>houseKey(x.name)===key)||db.houses.find(x=>x.id===j.houseId);if(!h)return;j.house=h.name;j.houseId=h.id;const apt=Number(j.apartment);const e=Number.isFinite(apt)&&apt>0?(h.entrances||[]).find(x=>apt>=x.start&&apt<=x.end):null;if(e){j.entrance=e.name;j.entranceId=e.id}});
+}
+function load(){
+ try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&typeof v==='object')db={...db,...v};else migrateOld()}catch(e){migrateOld()}
+ db.houses=Array.isArray(db.houses)?db.houses:[];db.jobs=Array.isArray(db.jobs)?db.jobs:[];db.inspections=Array.isArray(db.inspections)?db.inspections:[];db.materials=Array.isArray(db.materials)?db.materials:[];db.history=Array.isArray(db.history)?db.history:[];db.reminders=Array.isArray(db.reminders)?db.reminders:[];
+ db.aiLearning=db.aiLearning&&typeof db.aiLearning==='object'?db.aiLearning:{aliases:{}};db.aiLearning.aliases=db.aiLearning.aliases||{};
+ ensureKnownHouses();save();
+}
 function migrateOld(){try{const old=JSON.parse(localStorage.getItem('plumber_jobs_v1')||'[]');if(Array.isArray(old)){db.jobs=old.map(r=>({id:r.id||uid(),type:'house',house:r.house||'',entrance:r.entrance||'',apartment:r.apartment||'',phone:r.phone||'',description:r.description||'',status:r.status||'Не выполнено',priority:'Обычная',category:'Сантехника',created:r.created||new Date().toISOString(),updated:r.created||new Date().toISOString(),comment:'',materials:'',checklist:[]}));const hs=[...new Set(old.map(x=>String(x.house||'')).filter(Boolean))];db.houses=hs.map((h,i)=>({id:'m'+i,name:h,entrances:[]}));} }catch(e){} }
 function save(){localStorage.setItem(KEY,JSON.stringify(db));syncNativeState();renderAll()} function syncNativeState(){try{window.AndroidBridge?.setOpenJobsCount(db.jobs.filter(j=>j.status!=='Выполнено'&&(!j.dueDate||j.dueDate<=today())).length)}catch(e){}} function notifyUser(t,m){try{window.AndroidBridge?.notifyEvent(t,m)}catch(e){}}
 function toast(s){$('toast').textContent=s;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2400)}
 function showScreen(id){document.querySelectorAll('.screen').forEach(x=>x.classList.toggle('active',x.id===id));document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('active',x.dataset.screen===id));if(id==='houses')renderHouses();if(id==='jobs')renderJobs();if(id==='search')renderContacts();if(id==='tools')$('storageInfo').textContent='Локально сохранено: '+db.jobs.length+' заявок · '+db.houses.length+' домов';if(id==='calendar')renderCalendar();if(id==='inspections')renderInspections();if(id==='materials')renderMaterials();if(id==='stats')renderStats();if(id==='notifications'){openNotificationSettings();renderReminders();}if(id==='giga')openGigaSettings();if(id==='groq')openGroqSettings();if(id==='history')renderHistory();window.scrollTo(0,0)}
 function renderAll(){renderHome();renderHouses();renderJobs();renderContacts()}
 function renderHome(){const j=db.jobs;$('today').textContent=new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});$('sTotal').textContent=j.length;$('sDone').textContent=j.filter(x=>x.status==='Выполнено').length;$('sOpen').textContent=j.filter(x=>x.status==='Не выполнено').length;$('sPart').textContent=j.filter(x=>x.status==='Выполнено не полностью').length;$('recentJobs').innerHTML=j.slice().sort((a,b)=>(b.updated||'').localeCompare(a.updated||'')).slice(0,5).map(jobCard).join('')||'<div class="empty">Заявок пока нет</div>'}
-function floorFor(e,i){return e.count===39?(i<3?1:Math.floor((i-3)/4)+2):Math.floor(i/4)+1} function statusClass(s){return s==='Выполнено'?'done':s==='Выполнено не полностью'?'partial':'open'}
+function floorFor(e,i){return Math.floor(i/4)+1} function statusClass(s){return s==='Выполнено'?'done':s==='Выполнено не полностью'?'partial':'open'}
 function addr(j){return j.type==='independent'?'Отдельная заявка':(j.house||'Дом?')+(j.entrance?' · п. '+j.entrance:'')+(j.apartment?' · кв. '+j.apartment:'')}
 function jobCard(j){return '<article class="item"><div class="itemhead"><b>'+esc(addr(j))+'</b><span class="pill '+statusClass(j.status)+'">'+esc(j.status)+'</span></div><p>'+esc(j.description)+'</p><div class="small">'+esc(j.priority||'Обычная')+' · '+esc(j.category||'')+' · '+new Date(j.created).toLocaleString('ru-RU')+'</div>'+(j.phone?'<p class="phone">'+esc(j.phone)+' <a class="call" href="tel:'+esc(j.phone.replace(/[^+\d]/g,''))+'">Позвонить</a></p>':'')+'<div class="actions" style="margin-top:8px"><button onclick="changeStatus(\''+j.id+'\',\'Выполнено\')" class="btn green">Выполнено</button><button onclick="changeStatus(\''+j.id+'\',\'Выполнено не полностью\')" class="btn yellow">Частично</button><button onclick="changeStatus(\''+j.id+'\',\'Не выполнено\')" class="btn red">Не выполнено</button><button onclick="editJob(\''+j.id+'\')" class="btn">Изменить</button><button onclick="deleteJob(\''+j.id+'\')" class="btn red">Удалить</button></div></article>'}
 function renderJobs(){if(!$('jobList'))return;let q=($('jobFilter')?.value||'').toLowerCase(),st=$('statusFilter')?.value||'',ty=$('typeFilter')?.value||'';let a=db.jobs.filter(j=>(!st||j.status===st)&&(!ty||j.type===ty)&&[addr(j),j.description,j.phone,j.comment].join(' ').toLowerCase().includes(q)).sort((x,y)=>(y.updated||'').localeCompare(x.updated||''));$('jobList').innerHTML=a.map(jobCard).join('')||'<div class="empty">Ничего не найдено</div>'}
@@ -205,6 +231,8 @@ function askAI(){
  let t=$('aiInput').value.trim();if(!t)return;
  $('aiInput').value='';addChat('Ты',t);
  if(/^(запомни|обучись|учти)\b/i.test(t)){addChat('Помощник',processCommand(t));return;}
+ const fastText=normalizeAssistantText(t);
+ if(/(?:создай|добавь|оформи|сформируй).{0,30}заявк/.test(fastText)&&parseBatchJobGroups(t)){addChat('Помощник',processCommand(t));return;}
  let gigaConfigured=false,groqConfigured=false;
  try{gigaConfigured=!!window.AndroidBridge.isGigaChatConfigured()}catch(e){}
  try{groqConfigured=!!window.AndroidBridge.isGroqConfigured()}catch(e){}
@@ -261,7 +289,7 @@ function detectJobCategory(description){
  return 'Другое';
 }
 function normalizeAssistantText(text){
- let v=String(text||'').toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim();
+ let v=String(text||'').toLowerCase().replace(/ё/g,'е').replace(/(^|[^а-яa-z0-9])д\s*([0-9]+[a-zа-я]?)(?=$|[^а-яa-z0-9])/gi,'$1дом $2').replace(/\s+/g,' ').trim();
  v=v.replace(/(^|[^а-яa-z0-9])(ка|кп|кврт|квар|квртир|квртра)(?=\s*(?:№|номер)?\s*\d)/g,(all,prefix)=>prefix+'кв');
  v=v.replace(/отаплен(?:ие|ия|ию|ием)|отопленее/g,'отопление').replace(/прогнат(?:ь|и)/g,'прогнать');
  const aliases=db.aiLearning?.aliases||{};
